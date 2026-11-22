@@ -17,13 +17,14 @@ class Profile:
     ctx_size: int
     batch_size: int
     ubatch_size: int
-    n_gpu_layers: int
+    n_gpu_layers: str
     jinja: bool
     spec_type: Optional[str] = None
     flash_attn: str = "auto"
     cache_type_k: str = "q8_0"
     cache_type_v: str = "q8_0"
     parallel: int = 1
+    hardware: str = "any"
 
 @dataclass(frozen=True)
 class Service:

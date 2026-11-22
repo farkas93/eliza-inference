@@ -46,6 +46,11 @@ When overriding, keep in mind that profile readiness checks, downloads, and cach
 
 The default stack is defined in `configs/eliza-stack.toml`.
 
+A second node class is supported: a desktop with an RTX 3090 that serves
+`eliza-medium` only. Set `ELIZA_HOST` (or let hostname/GPU detection pick it)
+and the node loads `configs/hosts/desktop.env`, its own stack layout and a
+24 GiB profile ladder. See [the desktop node runbook](docs/desktop-node.md).
+
 On-demand GPU training uses the same thin control daemon to switch between
 mutually exclusive inference and Slurm environments. Slurm runs only in training
 mode; training dependencies remain separate. See

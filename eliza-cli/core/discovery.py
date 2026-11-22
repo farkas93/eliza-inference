@@ -1,3 +1,4 @@
+import os
 import pathlib
 try:
     import tomllib
@@ -12,8 +13,17 @@ class DiscoveryEngine:
         self.root_dir = root_dir
         self.runtime_probe = RuntimeProbe(root_dir)
 
+    def stack_path(self) -> pathlib.Path:
+        configured = os.environ.get("ELIZA_STACK_CONFIG", "").strip()
+        if configured:
+            path = pathlib.Path(configured).expanduser()
+            if not path.is_absolute():
+                path = self.root_dir / path
+            return path
+        return self.root_dir / "configs" / "eliza-stack.toml"
+
     def discover(self, probe: bool = True) -> Stack:
-        stack_path = self.root_dir / "configs" / "eliza-stack.toml"
+        stack_path = self.stack_path()
         if not stack_path.exists():
             raise FileNotFoundError(f"Stack configuration not found at {stack_path}")
 
@@ -121,11 +131,12 @@ class DiscoveryEngine:
             ctx_size=get_int("CTX_SIZE", 32768),
             batch_size=get_int("BATCH_SIZE", 1024),
             ubatch_size=get_int("UBATCH_SIZE", 1024),
-            n_gpu_layers=get_int("N_GPU_LAYERS", 999),
+            n_gpu_layers=data.get("N_GPU_LAYERS", "999"),
             jinja=get_bool("JINJA", True),
             spec_type=data.get("SPEC_TYPE"),
             flash_attn=data.get("FLASH_ATTN", "auto"),
             cache_type_k=data.get("CACHE_TYPE_K", "q8_0"),
             cache_type_v=data.get("CACHE_TYPE_V", "q8_0"),
-            parallel=get_int("PARALLEL", 1)
+            parallel=get_int("PARALLEL", 1),
+            hardware=data.get("HARDWARE", "any")
         )

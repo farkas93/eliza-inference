@@ -223,6 +223,10 @@ class ServiceSupervisorTest(unittest.TestCase):
         scripts.mkdir(parents=True)
         shutil.copy2(ROOT / "scripts/lib/run-service.sh", scripts / "run-service.sh")
         shutil.copy2(ROOT / "scripts/lib/common.sh", scripts / "common.sh")
+        shutil.copy2(ROOT / "scripts/lib/preflight_profile.py", scripts / "preflight_profile.py")
+        core = self.root / "eliza-cli/core"
+        core.mkdir(parents=True)
+        shutil.copy2(ROOT / "eliza-cli/core/model_artifacts.py", core / "model_artifacts.py")
         profiles = self.root / "configs/profiles/medium"
         profiles.mkdir(parents=True)
         (profiles / "test.env").write_text('SERVICE_NAME="eliza-medium"\nBACKEND="test"\n')

@@ -3,6 +3,34 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
+load_host_defaults() {
+  local file="$1"
+  local key
+  local -a host_keys=()
+  while IFS= read -r key; do
+    [[ -n "$key" ]] && host_keys+=("$key")
+  done < <(sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$file")
+
+  # Host files carry defaults only: values already set by .env or the caller win.
+  declare -A host_previous=()
+  if ((${#host_keys[@]} > 0)); then
+    for key in "${host_keys[@]}"; do
+      if [[ -n "${!key+set}" ]]; then
+        host_previous["$key"]="${!key}"
+      fi
+    done
+  fi
+
+  # shellcheck disable=SC1090
+  source "$file"
+
+  if ((${#host_previous[@]} > 0)); then
+    for key in "${!host_previous[@]}"; do
+      printf -v "$key" '%s' "${host_previous[$key]}"
+    done
+  fi
+}
+
 load_env() {
   if [[ -f "$ROOT_DIR/.env" ]]; then
     # shellcheck disable=SC1091
@@ -12,6 +40,18 @@ load_env() {
     # shellcheck disable=SC1091
     source "$ROOT_DIR/.runtime/control-install.env"
   fi
+
+  ELIZA_HOSTS_DIR="${ELIZA_HOSTS_DIR:-$ROOT_DIR/configs/hosts}"
+  if [[ -z "${ELIZA_HOST:-}" ]]; then
+    ELIZA_HOST="$(detect_eliza_host)"
+  fi
+  if [[ -n "${ELIZA_HOST:-}" ]]; then
+    host_profile_file="$ELIZA_HOSTS_DIR/${ELIZA_HOST}.env"
+    if [[ -f "$host_profile_file" ]]; then
+      load_host_defaults "$host_profile_file"
+    fi
+  fi
+  ELIZA_STACK_CONFIG="${ELIZA_STACK_CONFIG:-}"
 
   MODEL_HOME="${MODEL_HOME:-$HOME/models}"
   HF_HOME="${HF_HOME:-$MODEL_HOME/huggingface}"
@@ -46,9 +86,32 @@ load_env() {
 
   export MODEL_HOME HF_HOME LLAMA_CACHE LOG_DIR RUNTIME_STATE_FILE ELIZA_VENV_DIR BASE_VENV STT_VENV TTS_VENV VLLM_VENV SGLANG_VENV VOCODE_VENV DEFAULT_HOST ELIZA_MEDIUM_PORT ELIZA_SMALL_PORT STT_PORT TTS_PORT VOCODE_BRIDGE_PORT VLLM_BIN LLAMA_SERVER_BIN LLAMA_MTP_DIR LLAMA_MTP_SERVER_BIN LLAMA_QWEN4_MTP_DIR LLAMA_QWEN4_MTP_SERVER_BIN PIPER_BIN
   export SERVICE_SUPERVISOR_DIR
+  export ELIZA_HOST ELIZA_HOSTS_DIR ELIZA_HOST_ID ELIZA_HOST_LABEL ELIZA_HOST_CLASS ELIZA_HOST_MIN_VRAM_MIB ELIZA_STACK_CONFIG
   export ELIZA_ENVIRONMENT_STATE ELIZA_TRAINING_ENABLED ELIZA_SLURM_ADMIN_PREFIX ELIZA_SLURM_PARTITION ELIZA_SLURM_NODE
   export ELIZA_SLURM_REST_URL ELIZA_SLURM_READY_TIMEOUT_SECONDS
   export ELIZA_SLURM_USER ELIZA_SLURM_TOKEN_LIFESPAN
+}
+
+detect_eliza_host() {
+  local venv_dir="${ELIZA_VENV_DIR:-$ROOT_DIR/.venvs}"
+  local python_bin=""
+  if [[ -x "$venv_dir/base/bin/python" ]]; then
+    python_bin="$venv_dir/base/bin/python"
+  elif command -v python3 >/dev/null 2>&1; then
+    python_bin="$(command -v python3)"
+  else
+    return 0
+  fi
+  "$python_bin" "$ROOT_DIR/scripts/lib/host_detect.py" "$ROOT_DIR/configs/hosts" 2>/dev/null || true
+}
+
+stack_config_path() {
+  local value="${1:-configs/eliza-stack.toml}"
+  if [[ "$value" = /* ]]; then
+    printf '%s\n' "$value"
+  else
+    printf '%s\n' "$ROOT_DIR/$value"
+  fi
 }
 
 service_control_python() {
@@ -173,18 +236,24 @@ parse_service_profile() {
     if [[ -n "$live_profile" ]]; then
       PROFILE="$live_profile"
     else
-      case "$SERVICE" in
-        eliza-medium) PROFILE="medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k" ;;
-        eliza-small) PROFILE="small/gemma4-e4b-q4-llamacpp-128k" ;;
-        stt) PROFILE="stt/faster-whisper-small-cpu" ;;
-        tts) PROFILE="tts/piper-lessac" ;;
-        voice-assistant) PROFILE="voice/assistant-local" ;;
-        vocode-bridge) PROFILE="vocode/bridge-local" ;;
-        *)
-          echo "No default profile for service: $SERVICE" >&2
-          exit 2
-          ;;
-      esac
+      default_profile_var="DEFAULT_PROFILE_${SERVICE//-/_}"
+      host_default_profile="${!default_profile_var:-}"
+      if [[ -n "$host_default_profile" ]]; then
+        PROFILE="$host_default_profile"
+      else
+        case "$SERVICE" in
+          eliza-medium) PROFILE="medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k" ;;
+          eliza-small) PROFILE="small/gemma4-e4b-q4-llamacpp-128k" ;;
+          stt) PROFILE="stt/faster-whisper-small-cpu" ;;
+          tts) PROFILE="tts/piper-lessac" ;;
+          voice-assistant) PROFILE="voice/assistant-local" ;;
+          vocode-bridge) PROFILE="vocode/bridge-local" ;;
+          *)
+            echo "No default profile for service: $SERVICE" >&2
+            exit 2
+            ;;
+        esac
+      fi
     fi
   fi
 

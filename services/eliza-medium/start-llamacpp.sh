@@ -26,8 +26,12 @@ cmd=(
   --ctx-size "${CTX_SIZE:-32768}"
   --batch-size "${BATCH_SIZE:-1024}"
   --ubatch-size "${UBATCH_SIZE:-1024}"
-  --n-gpu-layers "${N_GPU_LAYERS:-999}"
 )
+
+N_GPU_LAYERS="${N_GPU_LAYERS:-999}"
+if [[ "$N_GPU_LAYERS" != "auto" ]]; then
+  cmd+=(--n-gpu-layers "$N_GPU_LAYERS")
+fi
 
 if [[ "${JINJA:-true}" == "true" ]]; then
   cmd+=(--jinja)
@@ -111,6 +115,37 @@ fi
 
 if [[ -n "${N_CPU_MOE:-}" ]]; then
   cmd+=(--n-cpu-moe "$N_CPU_MOE")
+fi
+
+if [[ "${KV_UNIFIED:-}" == "on" ]]; then
+  cmd+=(--kv-unified)
+elif [[ "${KV_UNIFIED:-}" == "off" ]]; then
+  cmd+=(--no-kv-unified)
+fi
+
+if [[ -n "${KV_UNIFIED_PER_SLOT:-}" ]]; then
+  cmd+=(--kv-unified-per-slot "$KV_UNIFIED_PER_SLOT")
+fi
+
+if [[ -n "${FIT_TARGET:-}" ]]; then
+  cmd+=(--fit-target "$FIT_TARGET")
+fi
+
+if [[ -n "${FIT_CTX:-}" ]]; then
+  cmd+=(--fit-ctx "$FIT_CTX")
+fi
+
+if [[ -n "${THREADS:-}" ]]; then
+  cmd+=(--threads "$THREADS")
+fi
+
+if [[ "${METRICS:-}" == "on" ]]; then
+  cmd+=(--metrics)
+fi
+
+if [[ -n "${LLAMA_EXTRA_ARGS:-}" ]]; then
+  read -r -a extra_args <<< "$LLAMA_EXTRA_ARGS"
+  cmd+=("${extra_args[@]}")
 fi
 
 echo "Starting eliza-medium llama.cpp: ${cmd[*]}"

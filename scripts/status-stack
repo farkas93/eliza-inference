@@ -6,13 +6,13 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/scripts/lib/common.sh"
 load_env
 
-CONFIG_PATH="$ROOT_DIR/configs/eliza-stack.toml"
+CONFIG_PATH="$(stack_config_path "${ELIZA_STACK_CONFIG:-configs/eliza-stack.toml}")"
 SHOW_CONFIG="false"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --config)
-      CONFIG_PATH="$ROOT_DIR/${2:-}"
+      CONFIG_PATH="$(stack_config_path "${2:-}")"
       shift 2
       ;;
     --show-config)

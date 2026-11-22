@@ -17,8 +17,12 @@ cmd=(
   --ctx-size "${CTX_SIZE:-8192}"
   --batch-size "${BATCH_SIZE:-512}"
   --ubatch-size "${UBATCH_SIZE:-512}"
-  --n-gpu-layers "${N_GPU_LAYERS:-999}"
 )
+
+N_GPU_LAYERS="${N_GPU_LAYERS:-999}"
+if [[ "$N_GPU_LAYERS" != "auto" ]]; then
+  cmd+=(--n-gpu-layers "$N_GPU_LAYERS")
+fi
 
 if [[ -n "$MMPROJ_PATH" && -f "$MMPROJ_PATH" ]]; then
   cmd+=(--mmproj "$MMPROJ_PATH")
@@ -42,6 +46,55 @@ if [[ "${FLASH_ATTN:-auto}" == "off" ]]; then
   cmd+=(--flash-attn off)
 elif [[ "${FLASH_ATTN:-auto}" == "on" ]]; then
   cmd+=(--flash-attn on)
+fi
+
+if [[ -n "${CACHE_TYPE_K:-}" ]]; then
+  cmd+=(--cache-type-k "$CACHE_TYPE_K")
+fi
+
+if [[ -n "${CACHE_TYPE_V:-}" ]]; then
+  cmd+=(--cache-type-v "$CACHE_TYPE_V")
+fi
+
+if [[ -n "${PARALLEL:-}" ]]; then
+  cmd+=(--parallel "$PARALLEL")
+fi
+
+if [[ "${FIT:-}" == "off" ]]; then
+  cmd+=(--fit off)
+elif [[ "${FIT:-}" == "on" ]]; then
+  cmd+=(--fit on)
+fi
+
+if [[ "${KV_UNIFIED:-}" == "on" ]]; then
+  cmd+=(--kv-unified)
+elif [[ "${KV_UNIFIED:-}" == "off" ]]; then
+  cmd+=(--no-kv-unified)
+fi
+
+if [[ -n "${KV_UNIFIED_PER_SLOT:-}" ]]; then
+  cmd+=(--kv-unified-per-slot "$KV_UNIFIED_PER_SLOT")
+fi
+
+if [[ -n "${FIT_TARGET:-}" ]]; then
+  cmd+=(--fit-target "$FIT_TARGET")
+fi
+
+if [[ -n "${FIT_CTX:-}" ]]; then
+  cmd+=(--fit-ctx "$FIT_CTX")
+fi
+
+if [[ -n "${THREADS:-}" ]]; then
+  cmd+=(--threads "$THREADS")
+fi
+
+if [[ "${METRICS:-}" == "on" ]]; then
+  cmd+=(--metrics)
+fi
+
+if [[ -n "${LLAMA_EXTRA_ARGS:-}" ]]; then
+  read -r -a extra_args <<< "$LLAMA_EXTRA_ARGS"
+  cmd+=("${extra_args[@]}")
 fi
 
 echo "Starting eliza-small llama.cpp: ${cmd[*]}"

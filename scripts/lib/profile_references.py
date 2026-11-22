@@ -20,6 +20,8 @@ ALIAS_PATTERN = re.compile(r'^\s*([^#].*?)\)\s+profile="([^"]+)"\s*;;\s*$')
 SCAN_ROOTS = (
     ROOT_DIR / "README.md",
     ROOT_DIR / "configs" / "eliza-stack.toml",
+    ROOT_DIR / "configs" / "eliza-stack.desktop.toml",
+    ROOT_DIR / "configs" / "hosts",
     ROOT_DIR / "docs",
     ROOT_DIR / "scripts",
     ROOT_DIR / "services",
@@ -55,7 +57,7 @@ def scanned_files() -> list[pathlib.Path]:
         for path in root.rglob("*"):
             if not path.is_file() or path in {ALIASES_PATH, pathlib.Path(__file__).resolve()}:
                 continue
-            if path.suffix in {".md", ".py", ".service", ".sh", ".toml"} or not path.suffix:
+            if path.suffix in {".md", ".py", ".service", ".sh", ".toml", ".env"} or not path.suffix:
                 files.append(path)
     return sorted(set(files))
 

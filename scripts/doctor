@@ -21,6 +21,8 @@ check() {
 
 printf "Eliza inference doctor\n"
 printf "Root: %s\n" "$ROOT_DIR"
+printf "Host: %s (%s)\n" "${ELIZA_HOST:-unknown}" "${ELIZA_HOST_LABEL:-unclassified}"
+printf "Stack config: %s\n" "${ELIZA_STACK_CONFIG:-configs/eliza-stack.toml}"
 printf "Model home: %s\n" "$MODEL_HOME"
 printf "Log dir: %s\n\n" "$LOG_DIR"
 

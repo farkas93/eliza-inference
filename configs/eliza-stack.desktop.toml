@@ -1,0 +1,64 @@
+[stack]
+name = "eliza-desktop"
+
+[[services]]
+name = "eliza-medium"
+profile = "medium/qwen3.8-27b-ud-iq4-xs-24gb-192k"
+health_url = "http://127.0.0.1:8001/v1/models"
+enabled = true
+
+[models.eliza-medium]
+service = "eliza-medium"
+profile = "medium/qwen3.8-27b-ud-iq4-xs-24gb-192k"
+public_name = "eliza-medium"
+actual_model = "unsloth/Qwen3.8-27B-GGUF"
+base_url = "http://127.0.0.1:8001/v1"
+purpose = "desktop 3090 coding node (UD IQ4_XS, 192k context)"
+
+[models."qwen3.8-27b-ud-iq4-xs-desktop-192k"]
+service = "eliza-medium"
+profile = "medium/qwen3.8-27b-ud-iq4-xs-24gb-192k"
+public_name = "qwen3.8-27b-ud-iq4-xs"
+actual_model = "unsloth/Qwen3.8-27B-GGUF (UD-IQ4_XS)"
+base_url = "http://127.0.0.1:8001/v1"
+purpose = "desktop default; single slot, 192k context, q8_0 KV"
+
+[models."qwen3.8-27b-ud-iq4-xs-desktop-160k"]
+service = "eliza-medium"
+profile = "medium/qwen3.8-27b-ud-iq4-xs-24gb-160k"
+public_name = "qwen3.8-27b-ud-iq4-xs-160k"
+actual_model = "unsloth/Qwen3.8-27B-GGUF (UD-IQ4_XS)"
+base_url = "http://127.0.0.1:8001/v1"
+purpose = "desktop fallback; single slot, 160k context with wider VRAM margin"
+
+[models."qwen3.8-27b-ud-iq4-xs-desktop-256k"]
+service = "eliza-medium"
+profile = "medium/qwen3.8-27b-ud-iq4-xs-24gb-256k-vq4"
+public_name = "qwen3.8-27b-ud-iq4-xs-256k"
+actual_model = "unsloth/Qwen3.8-27B-GGUF (UD-IQ4_XS)"
+base_url = "http://127.0.0.1:8001/v1"
+purpose = "desktop opt-in; full 262k window with q8_0 K and q4_0 V caches"
+
+[models."qwen3.8-27b-ud-iq4-xs-desktop-2x96k"]
+service = "eliza-medium"
+profile = "medium/qwen3.8-27b-ud-iq4-xs-24gb-2x96k"
+public_name = "qwen3.8-27b-ud-iq4-xs-2x96k"
+actual_model = "unsloth/Qwen3.8-27B-GGUF (UD-IQ4_XS)"
+base_url = "http://127.0.0.1:8001/v1"
+purpose = "desktop two concurrent agents; 96k context each"
+
+[models."qwen3.8-27b-ud-iq4-xs-desktop-4x32k"]
+service = "eliza-medium"
+profile = "medium/qwen3.8-27b-ud-iq4-xs-24gb-4x32k"
+public_name = "qwen3.8-27b-ud-iq4-xs-4x32k"
+actual_model = "unsloth/Qwen3.8-27B-GGUF (UD-IQ4_XS)"
+base_url = "http://127.0.0.1:8001/v1"
+purpose = "desktop subagent fan-out; four slots at 32k context each"
+
+[models."qwen3.8-27b-ud-iq4-xs-desktop-16k"]
+service = "eliza-medium"
+profile = "medium/qwen3.8-27b-ud-iq4-xs-24gb-16k-turbo"
+public_name = "qwen3.8-27b-ud-iq4-xs-16k"
+actual_model = "unsloth/Qwen3.8-27B-GGUF (UD-IQ4_XS)"
+base_url = "http://127.0.0.1:8001/v1"
+purpose = "desktop lowest latency; four slots at 16k context each"
