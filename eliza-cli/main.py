@@ -83,6 +83,7 @@ def main():
         help="Emit an opencode providers snippet with context limits for the enabled eliza models",
     )
     opencode_parser.add_argument("--no-probe", action="store_true", help="Skip live backend probes; use profile values only")
+    opencode_parser.add_argument("--host", default=None, help="Override the host in every baseURL (e.g. the inference machine's LAN IP)")
 
     # 'tui' command
     subparsers.add_parser("tui", help="Launch the interactive TUI")
@@ -281,7 +282,7 @@ def main():
         probe = not args.no_probe
         engine = DiscoveryEngine(root)
         stack = engine.discover(probe=probe)
-        print(render_opencode_config(stack, probe=probe))
+        print(render_opencode_config(stack, probe=probe, host=args.host))
     elif args.command == "tui":
         app = ElizaTUI(root)
         app.run()

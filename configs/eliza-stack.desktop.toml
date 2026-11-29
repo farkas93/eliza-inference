@@ -10,7 +10,7 @@ enabled = true
 [models.eliza-medium]
 service = "eliza-medium"
 profile = "medium/qwen3.8-27b-ud-iq4-xs-24gb-192k"
-public_name = "eliza-medium"
+public_name = "eliza-desktop"
 actual_model = "unsloth/Qwen3.8-27B-GGUF"
 base_url = "http://127.0.0.1:8001/v1"
 purpose = "desktop 3090 coding node (UD IQ4_XS, 192k context)"
