@@ -17,7 +17,6 @@ from typing import Any, Callable, Dict, Optional, Tuple
 from .models import Profile, Service, Stack
 
 PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible"
-DEFAULT_OUTPUT_TOKENS = 8192
 PROBE_TIMEOUT = 2.0
 UNKNOWN_MODEL_IDS = ("", "-", "unavailable")
 
@@ -160,19 +159,19 @@ def build_opencode_config(
         limit: Dict[str, int] = {}
         if context is not None:
             limit["context"] = context
-        limit["output"] = profile.max_tokens if profile.max_tokens > 0 else DEFAULT_OUTPUT_TOKENS
+        if profile.max_tokens > 0:
+            limit["output"] = profile.max_tokens
+
+        model_entry: Dict[str, Any] = {"name": service.public_name or model_id}
+        if limit:
+            model_entry["limit"] = limit
 
         display = name[len("eliza-"):] if name.startswith("eliza-") else name
         providers[name] = {
             "name": f"Eliza {display.title()}",
             "package": PROVIDER_PACKAGE,
             "settings": {"baseURL": service.base_url},
-            "models": {
-                model_id: {
-                    "name": service.public_name or model_id,
-                    "limit": limit,
-                }
-            },
+            "models": {model_id: model_entry},
         }
     return {"providers": providers}
 

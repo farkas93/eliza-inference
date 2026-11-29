@@ -39,8 +39,7 @@ The output is a JSON fragment that merges into an `opencode.json` (or
         "qwen3.8-flash-next": {
           "name": "eliza-medium",
           "limit": {
-            "context": 262144,
-            "output": 8192
+            "context": 262144
           }
         }
       }
@@ -66,7 +65,10 @@ Per enabled service with a `base_url` in `configs/eliza-stack.toml`:
   3. sglang: `context_length` from `/get_server_info`
   4. profile `MAX_MODEL_LEN` (vLLM/sglang profiles)
   5. profile `CTX_SIZE` (llama.cpp/ds4/ds4dfm/flash profiles)
-- **`limit.output`**: profile `MAX_TOKENS` when set, otherwise 8192.
+- **`limit.output`**: profile `MAX_TOKENS` when set, otherwise omitted.
+  opencode then assumes a 32k per-response budget, which is what we want:
+  the backends do not cap output length, and the eliza models should be
+  free to use the whole window.
 
 Regenerate the snippet whenever you switch profiles, since the context
 window changes with the profile.

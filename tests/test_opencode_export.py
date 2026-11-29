@@ -15,7 +15,6 @@ sys.path.insert(0, str(ROOT_DIR / "eliza-cli"))
 from core.discovery import DiscoveryEngine
 from core.models import Profile, Service
 from core.opencode_export import (
-    DEFAULT_OUTPUT_TOKENS,
     build_opencode_config,
     probe_live_context,
     render_opencode_config,
@@ -270,7 +269,7 @@ public_name = "eliza-small"
         small = config["providers"]["eliza-small"]
         self.assertEqual(
             small["models"]["eliza-small"],
-            {"name": "eliza-small", "limit": {"context": 131072, "output": DEFAULT_OUTPUT_TOKENS}},
+            {"name": "eliza-small", "limit": {"context": 131072}},
         )
         self.assertEqual(warnings, [])
 
@@ -294,7 +293,7 @@ public_name = "eliza-small"
         medium = config["providers"]["eliza-medium"]
         self.assertEqual(medium["models"]["live-qwen"]["limit"]["context"], 32768)
         small = config["providers"]["eliza-small"]["models"]["eliza-small"]["limit"]
-        self.assertEqual(small, {"context": 131072, "output": DEFAULT_OUTPUT_TOKENS})
+        self.assertEqual(small, {"context": 131072})
 
     def test_render_output_is_valid_json_with_warnings_on_stderr(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
