@@ -11,12 +11,13 @@ from __future__ import annotations
 import json
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from .models import Profile, Service, Stack
 
-PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible"
+PROVIDER_NPM = "@ai-sdk/openai-compatible"
 PROBE_TIMEOUT = 2.0
 UNKNOWN_MODEL_IDS = ("", "-", "unavailable")
 
@@ -131,10 +132,19 @@ def resolve_context(service: Service, profile: Optional[Profile], probe: bool = 
     return None, "unknown"
 
 
+def _apply_host(base_url: str, host: Optional[str]) -> str:
+    if not host:
+        return base_url
+    parts = urllib.parse.urlsplit(base_url)
+    netloc = host if parts.port is None else f"{host}:{parts.port}"
+    return urllib.parse.urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+
+
 def build_opencode_config(
     stack: Stack,
     probe: bool = True,
     warn: Optional[Callable[[str], None]] = None,
+    host: Optional[str] = None,
 ) -> Dict[str, Any]:
     def note(message: str) -> None:
         if warn is not None:
@@ -151,7 +161,7 @@ def build_opencode_config(
             note(f"[opencode] {name}: profile '{profile_id}' not found; skipping")
             continue
 
-        model_id = resolve_model_id(service, profile)
+        key = service.public_name or resolve_model_id(service, profile)
         context, source = resolve_context(service, profile, probe=probe)
         if context is None:
             note(f"[opencode] {name}: no context size available; exported without limit.context")
@@ -162,22 +172,28 @@ def build_opencode_config(
         if profile.max_tokens > 0:
             limit["output"] = profile.max_tokens
 
-        model_entry: Dict[str, Any] = {"name": service.public_name or model_id}
+        if key.startswith("eliza-"):
+            display_name = f"Eliza {key[len('eliza-'):].title()}"
+        else:
+            display_name = key
+
+        model_entry: Dict[str, Any] = {"name": display_name}
         if limit:
             model_entry["limit"] = limit
 
-        display = name[len("eliza-"):] if name.startswith("eliza-") else name
-        providers[name] = {
-            "name": f"Eliza {display.title()}",
-            "package": PROVIDER_PACKAGE,
-            "settings": {"baseURL": service.base_url},
-            "models": {model_id: model_entry},
+        providers[key] = {
+            "npm": PROVIDER_NPM,
+            "name": display_name,
+            "options": {"baseURL": _apply_host(service.base_url, host)},
+            "models": {key: model_entry},
         }
-    return {"providers": providers}
+    return {"provider": providers}
 
 
-def render_opencode_config(stack: Stack, probe: bool = True) -> str:
+def render_opencode_config(stack: Stack, probe: bool = True, host: Optional[str] = None) -> str:
     return json.dumps(
-        build_opencode_config(stack, probe=probe, warn=lambda msg: print(msg, file=sys.stderr)),
+        build_opencode_config(
+            stack, probe=probe, host=host, warn=lambda msg: print(msg, file=sys.stderr)
+        ),
         indent=2,
     )

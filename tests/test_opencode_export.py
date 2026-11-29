@@ -13,7 +13,7 @@ ROOT_DIR = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT_DIR / "eliza-cli"))
 
 from core.discovery import DiscoveryEngine
-from core.models import Profile, Service
+from core.models import Profile, Service, Stack
 from core.opencode_export import (
     build_opencode_config,
     probe_live_context,
@@ -258,18 +258,19 @@ public_name = "eliza-small"
             warnings: list[str] = []
             config = build_opencode_config(stack, probe=False, warn=warnings.append)
 
-        self.assertEqual(set(config["providers"]), {"eliza-medium", "eliza-small"})
-        medium = config["providers"]["eliza-medium"]
-        self.assertEqual(medium["package"], "@opencode/ai/providers/openai-compatible")
-        self.assertEqual(medium["settings"], {"baseURL": "http://127.0.0.1:9/v1"})
+        self.assertEqual(set(config["provider"]), {"eliza-medium", "eliza-small"})
+        medium = config["provider"]["eliza-medium"]
+        self.assertEqual(medium["npm"], "@ai-sdk/openai-compatible")
+        self.assertEqual(medium["name"], "Eliza Medium")
+        self.assertEqual(medium["options"], {"baseURL": "http://127.0.0.1:9/v1"})
         self.assertEqual(
-            medium["models"]["qwen3.8-flash-next"],
-            {"name": "eliza-medium", "limit": {"context": 262144, "output": 4096}},
+            medium["models"]["eliza-medium"],
+            {"name": "Eliza Medium", "limit": {"context": 262144, "output": 4096}},
         )
-        small = config["providers"]["eliza-small"]
+        small = config["provider"]["eliza-small"]
         self.assertEqual(
             small["models"]["eliza-small"],
-            {"name": "eliza-small", "limit": {"context": 131072}},
+            {"name": "Eliza Small", "limit": {"context": 131072}},
         )
         self.assertEqual(warnings, [])
 
@@ -290,9 +291,9 @@ public_name = "eliza-small"
         finally:
             server.shutdown()
 
-        medium = config["providers"]["eliza-medium"]
-        self.assertEqual(medium["models"]["live-qwen"]["limit"]["context"], 32768)
-        small = config["providers"]["eliza-small"]["models"]["eliza-small"]["limit"]
+        medium = config["provider"]["eliza-medium"]
+        self.assertEqual(medium["models"]["eliza-medium"]["limit"]["context"], 32768)
+        small = config["provider"]["eliza-small"]["models"]["eliza-small"]["limit"]
         self.assertEqual(small, {"context": 131072})
 
     def test_render_output_is_valid_json_with_warnings_on_stderr(self) -> None:
@@ -318,7 +319,30 @@ public_name = "eliza-medium"
             stack = DiscoveryEngine(root).discover(probe=False)
             rendered = render_opencode_config(stack, probe=False)
 
-        self.assertEqual(json.loads(rendered), {"providers": {}})
+        self.assertEqual(json.loads(rendered), {"provider": {}})
+
+    def test_host_override_rewrites_base_urls(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            self._write_stack(root, "http://127.0.0.1:9/v1")
+            stack = DiscoveryEngine(root).discover(probe=False)
+            config = build_opencode_config(stack, probe=False, host="10.42.47.8")
+
+        medium = config["provider"]["eliza-medium"]
+        self.assertEqual(medium["options"], {"baseURL": "http://10.42.47.8:9/v1"})
+        small = config["provider"]["eliza-small"]
+        self.assertEqual(small["options"], {"baseURL": "http://10.42.47.8:8002/v1"})
+
+    def test_key_falls_back_to_served_model_id_without_public_name(self) -> None:
+        service = make_service(public_name=None, live_model="served-alias")
+        profile = make_profile()
+        stack = Stack(name="t", services={"eliza-medium": service}, profiles={"medium/test-profile": profile})
+        config = build_opencode_config(stack, probe=False)
+
+        self.assertEqual(list(config["provider"]), ["served-alias"])
+        entry = config["provider"]["served-alias"]
+        self.assertEqual(entry["name"], "served-alias")
+        self.assertEqual(list(entry["models"]), ["served-alias"])
 
 
 if __name__ == "__main__":
