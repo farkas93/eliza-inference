@@ -138,5 +138,9 @@ class DiscoveryEngine:
             cache_type_k=data.get("CACHE_TYPE_K", "q8_0"),
             cache_type_v=data.get("CACHE_TYPE_V", "q8_0"),
             parallel=get_int("PARALLEL", 1),
-            hardware=data.get("HARDWARE", "any")
+            hardware=data.get("HARDWARE", "any"),
+            max_model_len=get_int("MAX_MODEL_LEN", 0),
+            max_tokens=get_int("MAX_TOKENS", 0),
+            model_id=data.get("MODEL_ID", ""),
+            served_model_name=data.get("SERVED_MODEL_NAME", "")
         )

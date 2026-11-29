@@ -16,6 +16,7 @@ from core.benchmarks import (
 from core.completion import completion_data, render_bash, render_zsh
 from core.discovery import DiscoveryEngine
 from core.executor import Executor
+from core.opencode_export import render_opencode_config
 from core.publish import PublishError, publish_results
 from tui.app import ElizaTUI
 
@@ -75,6 +76,13 @@ def main():
 
     completion_data_parser = subparsers.add_parser("completion-data", help=argparse.SUPPRESS)
     completion_data_parser.add_argument("--what", required=True, help="Candidate kind (commands|bench-subcommands|types|services|profiles)")
+
+    # 'opencode' command
+    opencode_parser = subparsers.add_parser(
+        "opencode",
+        help="Emit an opencode providers snippet with context limits for the enabled eliza models",
+    )
+    opencode_parser.add_argument("--no-probe", action="store_true", help="Skip live backend probes; use profile values only")
 
     # 'tui' command
     subparsers.add_parser("tui", help="Launch the interactive TUI")
@@ -269,6 +277,11 @@ def main():
             print(render_runs_table(records, limit=args.limit))
         else:
             benchmark_parser.print_help()
+    elif args.command == "opencode":
+        probe = not args.no_probe
+        engine = DiscoveryEngine(root)
+        stack = engine.discover(probe=probe)
+        print(render_opencode_config(stack, probe=probe))
     elif args.command == "tui":
         app = ElizaTUI(root)
         app.run()

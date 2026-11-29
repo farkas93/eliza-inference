@@ -25,6 +25,13 @@ class Profile:
     cache_type_v: str = "q8_0"
     parallel: int = 1
     hardware: str = "any"
+    max_model_len: int = 0
+    max_tokens: int = 0
+    model_id: str = ""
+    served_model_name: str = ""
+
+    def effective_context_size(self) -> int:
+        return self.max_model_len if self.max_model_len > 0 else self.ctx_size
 
 @dataclass(frozen=True)
 class Service:

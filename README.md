@@ -230,6 +230,18 @@ into their canonical `category/name` ids.
 tables render on your git host. Publishing only runs on `main` unless
 `--force` is given; `--dry-run` shows what would happen.
 
+## opencode
+
+```bash
+# Emit an opencode providers snippet with context limits for the enabled models
+eliza-cli opencode            # probes running backends for the live context size
+eliza-cli opencode --no-probe # profile values only
+```
+
+Merge the output into your `opencode.json` under `providers` so opencode
+knows each eliza model's context window, enabling auto-compaction and
+context usage reporting. See `docs/opencode.md`.
+
 ## Shell completion
 
 ```bash

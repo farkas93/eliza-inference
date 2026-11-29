@@ -12,7 +12,7 @@ import pathlib
 from .benchmarks import BENCHMARK_TYPES, TYPE_ALIASES
 from .discovery import DiscoveryEngine
 
-TOP_LEVEL_COMMANDS = ("list", "download", "benchmark", "bench", "tui", "completion", "completion-data")
+TOP_LEVEL_COMMANDS = ("list", "download", "benchmark", "bench", "opencode", "tui", "completion", "completion-data")
 BENCH_SUBCOMMANDS = ("run", "all", "compare", "list", "publish")
 TYPE_CHOICE_VALUES = BENCHMARK_TYPES + tuple(TYPE_ALIASES)
 
@@ -49,7 +49,7 @@ _eliza_cli_completions() {
         if [[ -z "$cmd" ]]; then
             case "$entry" in
                 benchmark|bench) cmd="bench" ;;
-                list|download|tui|completion|completion-data) cmd="$entry" ;;
+                list|download|opencode|tui|completion|completion-data) cmd="$entry" ;;
             esac
             continue
         fi
@@ -128,7 +128,7 @@ _eliza_cli() {
         if [[ -z "$cmd" ]]; then
             case "$entry" in
                 benchmark|bench) cmd="bench" ;;
-                list|download|tui|completion|completion-data) cmd="$entry" ;;
+                list|download|opencode|tui|completion|completion-data) cmd="$entry" ;;
             esac
             continue
         fi
