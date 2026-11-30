@@ -12,7 +12,7 @@ import pathlib
 from .benchmarks import BENCHMARK_TYPES, TYPE_ALIASES
 from .discovery import DiscoveryEngine
 
-TOP_LEVEL_COMMANDS = ("list", "download", "benchmark", "bench", "opencode", "tui", "completion", "completion-data")
+TOP_LEVEL_COMMANDS = ("list", "download", "model", "benchmark", "bench", "opencode", "tui", "completion", "completion-data")
 BENCH_SUBCOMMANDS = ("run", "all", "compare", "list", "publish")
 TYPE_CHOICE_VALUES = BENCHMARK_TYPES + tuple(TYPE_ALIASES)
 
@@ -49,7 +49,7 @@ _eliza_cli_completions() {
         if [[ -z "$cmd" ]]; then
             case "$entry" in
                 benchmark|bench) cmd="bench" ;;
-                list|download|opencode|tui|completion|completion-data) cmd="$entry" ;;
+                list|download|model|opencode|tui|completion|completion-data) cmd="$entry" ;;
             esac
             continue
         fi
@@ -86,6 +86,17 @@ _eliza_cli_completions() {
     if [[ "$cmd" == "download" ]]; then
         COMPREPLY=( $(compgen -W "$("$eliza_bin" completion-data --what services 2>/dev/null) --profile" -- "$cur") )
         return 0
+    fi
+
+    if [[ "$cmd" == "model" ]]; then
+        if [[ $COMP_CWORD -le 2 ]]; then
+            COMPREPLY=( $(compgen -W "releases install" -- "$cur") )
+            return 0
+        fi
+        if [[ "${COMP_WORDS[2]}" == "install" && $COMP_CWORD -eq 3 ]]; then
+            COMPREPLY=( $(compgen -W "$("$eliza_bin" model releases --ids-only 2>/dev/null)" -- "$cur") )
+            return 0
+        fi
     fi
 
     if [[ "$cmd" == "completion" ]]; then
@@ -128,7 +139,7 @@ _eliza_cli() {
         if [[ -z "$cmd" ]]; then
             case "$entry" in
                 benchmark|bench) cmd="bench" ;;
-                list|download|opencode|tui|completion|completion-data) cmd="$entry" ;;
+                list|download|model|opencode|tui|completion|completion-data) cmd="$entry" ;;
             esac
             continue
         fi
@@ -162,6 +173,17 @@ _eliza_cli() {
     if [[ "$cmd" == "download" ]]; then
         _values 'services' $(_eliza_cli_candidates services) '--profile'
         return
+    fi
+
+    if [[ "$cmd" == "model" ]]; then
+        if [[ $CURRENT -eq 2 ]]; then
+            _values 'model actions' releases install
+            return
+        fi
+        if [[ "${words[2]}" == "install" && $CURRENT -eq 3 ]]; then
+            _values 'cataloged releases' $("$eliza_bin" model releases --ids-only 2>/dev/null)
+            return
+        fi
     fi
 
     if [[ "$cmd" == "completion" ]]; then

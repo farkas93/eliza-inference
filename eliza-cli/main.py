@@ -18,6 +18,7 @@ from core.discovery import DiscoveryEngine
 from core.executor import Executor
 from core.opencode_export import render_opencode_config
 from core.publish import PublishError, publish_results
+from core.model_releases import acquire_model_release, list_published_releases
 from tui.app import ElizaTUI
 
 def main():
@@ -32,6 +33,16 @@ def main():
     download_parser = subparsers.add_parser("download", help="Download model artifacts for a service/profile")
     download_parser.add_argument("service", help="Service name (e.g. eliza-small, stt, tts)")
     download_parser.add_argument("--profile", "-p", default=None, help="Profile ID (default: auto-detected from service)")
+
+    model_parser = subparsers.add_parser("model", help="List or acquire cataloged GGUF releases")
+    model_subparsers = model_parser.add_subparsers(dest="model_command", required=True)
+    model_list = model_subparsers.add_parser("releases", help="List releases committed to the Polaris catalog")
+    model_list.add_argument("--models-bucket", default=None)
+    model_list.add_argument("--ids-only", action="store_true", help=argparse.SUPPRESS)
+    model_install = model_subparsers.add_parser("install", help="Download and verify a cataloged release")
+    model_install.add_argument("release_id")
+    model_install.add_argument("--models-bucket", default=None)
+    model_install.add_argument("--activate", action="store_true", help="Start eliza-small on the generated release profile")
 
     # 'benchmark' command (also available as 'bench')
     benchmark_parser = subparsers.add_parser("benchmark", aliases=["bench"], help="Run and inspect benchmarks")
@@ -157,6 +168,26 @@ def main():
 
             output = executor.download_model(args.service, profile_id, progress_callback=progress)
             print(f"\nDownload complete:\n{output}")
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "model":
+        try:
+            if args.model_command == "releases":
+                entries = list_published_releases(root=root, models_bucket=args.models_bucket)
+                if not entries and not args.ids_only:
+                    print("No Polaris-published model releases found.")
+                for entry in entries:
+                    if args.ids_only:
+                        print(entry["release_id"])
+                    else:
+                        print(f"{entry['release_id']}\t{entry['model_name']}\t{entry.get('quantization')}\t"
+                              f"{entry['model_sha256']}\t{entry['model_uri']}")
+            else:
+                result = acquire_model_release(root=root, release_id=args.release_id,
+                                               models_bucket=args.models_bucket, activate=args.activate)
+                print(json.dumps(result, indent=2))
         except Exception as exc:
             print(f"Error: {exc}", file=sys.stderr)
             sys.exit(1)

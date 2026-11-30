@@ -3,4 +3,5 @@ rich
 typer
 questionary
 psutil>=7.2.2
+boto3>=1.42,<2
 tomli; python_version < "3.11"
