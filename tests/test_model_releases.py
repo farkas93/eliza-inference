@@ -52,7 +52,9 @@ def release_fixture():
     marker = {"catalog": "polaris.eliza_releases.model_releases", "catalog_status": "published",
               "release_id": release_id, "model_name": "qwen3.5-0.8b-hass", "model_uri": uri,
               "models_bucket": "models", "model_sha256": digest, "model_size_bytes": len(data),
-              "quantization": "Q4_K_M", "architecture": "qwen3_5_conditional_generation"}
+              "quantization": "Q4_K_M", "architecture": "qwen3_5_conditional_generation",
+              # Written by the registration job after the Polaris commit.
+              "catalog_run_id": "dagster-run-1", "manifest_uri": f"s3://models/home-assistant/releases/{release_id}/manifest.json"}
     return data, digest, release_id, marker_key, uri, marker
 
 
