@@ -14,6 +14,19 @@ class ModelReleaseError(RuntimeError):
     pass
 
 
+MARKER_CATALOG = "polaris.eliza_releases.model_releases"
+SUPPORTED_MARKER_VERSIONS = {1, 2}
+ATTEMPT_SUBPREFIX = "attempts/"
+
+
+def _marker_version(marker: dict) -> int:
+    """Markers written before versioning are treated as version 1."""
+    version = marker.get("marker_version", 1)
+    if version not in SUPPORTED_MARKER_VERSIONS:
+        raise ModelReleaseError(f"Catalog marker version {version!r} is not supported by this runtime")
+    return int(version)
+
+
 def _secret(env: dict[str, str], name: str) -> str | None:
     value = env.get(name)
     if value:
@@ -68,9 +81,18 @@ def list_published_releases(*, root: Path, models_bucket: str | None = None) -> 
     releases = []
     for page in paginator.paginate(Bucket=bucket, Prefix=marker_prefix):
         for item in page.get("Contents", []):
-            marker = _read_json(s3, bucket, item["Key"])
-            if marker.get("catalog_status") == "published":
-                releases.append(marker)
+            key = item.get("Key", "")
+            if key[len(marker_prefix):].startswith(ATTEMPT_SUBPREFIX):
+                continue  # registration attempt receipts are not releases
+            marker = _read_json(s3, bucket, key)
+            if marker.get("catalog_status") != "published" \
+                    or marker.get("catalog") != MARKER_CATALOG:
+                continue
+            try:
+                _marker_version(marker)
+            except ModelReleaseError:
+                continue  # a newer runtime writes it; this one must not pretend to read it
+            releases.append(marker)
     return sorted(releases, key=lambda entry: (entry.get("model_name", ""), entry.get("release_id", "")))
 
 
@@ -87,8 +109,9 @@ def acquire_model_release(*, root: Path, release_id: str, models_bucket: str | N
     s3 = _s3_client(env)
     marker_key = f"{prefix}/cataloged/{release_id}.json" if prefix else f"cataloged/{release_id}.json"
     marker = _read_json(s3, bucket, marker_key)
-    if marker.get("catalog_status") != "published" or marker.get("catalog") != "polaris.eliza_releases.model_releases":
+    if marker.get("catalog_status") != "published" or marker.get("catalog") != MARKER_CATALOG:
         raise ModelReleaseError("Release has no successful Polaris publication marker")
+    marker_version = _marker_version(marker)
     if marker.get("release_id") != release_id or marker.get("models_bucket") != bucket:
         raise ModelReleaseError("Catalog marker identity or bucket does not match the requested release")
     model_uri = marker.get("model_uri")
@@ -163,7 +186,8 @@ def acquire_model_release(*, root: Path, release_id: str, models_bucket: str | N
 
     result = {"release_id": release_id, "model_path": str(target), "profile_id": profile_id,
               "profile_path": str(profile_path), "sha256": artifact_sha,
-              "quantization": quantization, "validation_status": marker.get("validation_status", "candidate")}
+              "quantization": quantization, "marker_version": marker_version,
+              "validation_status": marker.get("validation_status", "candidate")}
     if activate:
         subprocess.run([str(root / "scripts/start"), "eliza-small", "--profile", profile_id],
                        cwd=root, check=True)

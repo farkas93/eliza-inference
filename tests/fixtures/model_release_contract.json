@@ -1,0 +1,56 @@
+{
+  "catalog_marker": {
+    "forbidden_fields": [
+      "catalog_run_id",
+      "dagster_run_id"
+    ],
+    "marker_version": 2,
+    "note": "catalog_run_id names the Dagster registration attempt and must never enter the immutable marker; execution_id/slurm_job_id are stable training provenance and stay in the catalog row",
+    "required_fields": [
+      "architecture",
+      "catalog",
+      "catalog_status",
+      "manifest_sha256",
+      "manifest_uri",
+      "marker_version",
+      "model_name",
+      "model_sha256",
+      "model_size_bytes",
+      "model_uri",
+      "models_bucket",
+      "quantization",
+      "release_id"
+    ]
+  },
+  "publication_request": {
+    "body": {
+      "manifest_key": "home-assistant/releases/qwen3.5-0.8b-hass-0000000000000000-aaaaaaaaaaaaaaaa/manifest.json",
+      "manifest_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "models_bucket": "model-releases",
+      "models_prefix": "home-assistant",
+      "release_id": "qwen3.5-0.8b-hass-0000000000000000-aaaaaaaaaaaaaaaa",
+      "source_mlflow_run_id": "0123456789abcdef0123456789abcdef",
+      "version": 1
+    },
+    "request_id": "4753065ec8933ac589221fe0d694d46da75f369d9d182fc4e08eb7ea6114ad04",
+    "stable_fields": [
+      "manifest_key",
+      "manifest_sha256",
+      "models_bucket",
+      "models_prefix",
+      "release_id",
+      "source_mlflow_run_id",
+      "version"
+    ],
+    "written_fields": [
+      "manifest_key",
+      "manifest_sha256",
+      "models_bucket",
+      "models_prefix",
+      "release_id",
+      "request_id",
+      "source_mlflow_run_id",
+      "version"
+    ]
+  }
+}
