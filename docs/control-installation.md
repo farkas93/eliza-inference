@@ -50,7 +50,9 @@ installer writes `/etc/eliza-slurm/host.json` with scheduler capabilities.
 Authenticated API:
 
 - `GET /slurm`: REST URL, validated API versions, partitions/GPU/CPU/memory/time
-  limits, job workspace/account, current mode and readiness;
+  limits, job workspace/account, current mode and readiness, plus non-secret
+  model-export settings (`MODELS_BUCKET`, `MODELS_PREFIX`, llama.cpp source path
+  and current Git revision) for the Jupyter exporter;
 - `POST /slurm/token`: scoped scheduler credential for the configured non-root
   job account; `/training/token` remains a compatibility alias;
 - `POST /environment/training`: release inference and enable Slurm;
@@ -61,6 +63,14 @@ Advertisement remains available while Slurm is stopped, with `ready: false`.
 There is no training package revision, runtime profile or interpreter in it.
 The generic job account is `eliza-slurm`, with a writable workspace at
 `/var/lib/slurm/jobs` and scheduler stdout/stderr directory `logs/`.
+
+The exporter reads `MODELS_BUCKET` and `MODELS_PREFIX` from the inference host's
+`.env`, and discovers llama.cpp from `LLAMA_CPP_DIR` or the install default
+`~/src/llama.cpp`. It advertises the checkout's actual `git rev-parse HEAD`, not
+a manually copied revision. The source tree and its converter/quantizer must be
+readable/executable by the Slurm job account. The bucket must match the Dagster
+model-release sensor configuration. No storage credentials are included in the
+advertisement.
 
 The generated control token is at `.runtime/control-token` (0600). Transfer it
 through your secret-management mechanism to Jupyter as `CONTROL_DAEMON_TOKEN_FILE`.

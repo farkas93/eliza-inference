@@ -82,6 +82,37 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(report["mode"], "inference")
         self.assertFalse(report["ready"])
         self.assertEqual(report["workspace"], "/jobs")
+
+    def test_advertisement_discovers_bucket_prefix_and_pinned_llama_checkout(self):
+        llama = self.root / "llama.cpp"
+        llama.mkdir()
+        (llama / "convert_hf_to_gguf.py").write_text("# converter")
+        quantizer = llama / "build/bin/llama-quantize"
+        quantizer.parent.mkdir(parents=True)
+        quantizer.write_text("#!/bin/sh\n")
+        quantizer.chmod(0o755)
+        subprocess.run(["git", "init", "-q", str(llama)], check=True)
+        subprocess.run(["git", "-C", str(llama), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(llama), "-c", "user.name=Test", "-c",
+                        "user.email=test@example.invalid", "commit", "-qm", "fixture"], check=True)
+        with patch.dict(os.environ, {"LLAMA_CPP_DIR": str(llama), "MODELS_BUCKET": "eliza-models",
+                                     "MODELS_PREFIX": "home-assistant"}):
+            advertised = EnvironmentManager.model_export_advertisement()
+        self.assertEqual(advertised["models_bucket"], "eliza-models")
+        self.assertEqual(advertised["models_prefix"], "home-assistant")
+        self.assertEqual(advertised["llama_cpp_dir"], str(llama.resolve()))
+        self.assertEqual(advertised["llama_cpp_revision"], subprocess.run(
+            ["git", "-C", str(llama), "rev-parse", "HEAD"], capture_output=True,
+            text=True, check=True).stdout.strip())
+        self.assertTrue(advertised["llama_cpp_converter_available"])
+        self.assertTrue(advertised["llama_cpp_quantizer_available"])
+
+    def test_advertisement_uses_standard_llama_checkout_default_and_reports_missing_tools(self):
+        with patch.dict(os.environ, {"HOME": str(self.root)}, clear=False):
+            advertised = EnvironmentManager.model_export_advertisement()
+        self.assertEqual(advertised["llama_cpp_dir"], str((self.root / "src/llama.cpp").resolve()))
+        self.assertIsNone(advertised["llama_cpp_revision"])
+        self.assertFalse(advertised["llama_cpp_converter_available"])
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

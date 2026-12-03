@@ -264,9 +264,34 @@ class EnvironmentManager:
                 ready = True
             except Exception as exc:
                 error = str(exc)
+        model_export = self.model_export_advertisement()
         return {"version": 1, "rest_url": host["rest_url"], "api_versions": host["api_versions"],
                 "partitions": host["partitions"], "workspace": host["workspace"], "job_user": host["job_user"],
-                "mode": state["phase"], "ready": ready, "error": error}
+                "mode": state["phase"], "ready": ready, "error": error,
+                "model_export": model_export}
+
+    @staticmethod
+    def model_export_advertisement() -> dict:
+        """Expose non-secret export inputs from the inference host's one config source."""
+        bucket = (os.environ.get("MODELS_BUCKET") or "").strip()
+        prefix = (os.environ.get("MODELS_PREFIX") or "").strip("/")
+        llama_dir = Path(os.environ.get("LLAMA_CPP_DIR") or
+                         str(Path.home() / "src" / "llama.cpp")).expanduser()
+        result = {"models_bucket": bucket or None, "models_prefix": prefix,
+                  "llama_cpp_dir": str(llama_dir.resolve()), "llama_cpp_revision": None,
+                  "llama_cpp_converter_available": False, "llama_cpp_quantizer_available": False}
+        if not llama_dir.is_dir():
+            return result
+        try:
+            revision = subprocess.run(["git", "-C", str(llama_dir), "rev-parse", "HEAD"],
+                                      capture_output=True, text=True, check=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return result
+        result["llama_cpp_revision"] = revision if len(revision) == 40 else None
+        result["llama_cpp_converter_available"] = (llama_dir / "convert_hf_to_gguf.py").is_file()
+        quantizer = llama_dir / "build/bin/llama-quantize"
+        result["llama_cpp_quantizer_available"] = quantizer.is_file() and os.access(quantizer, os.X_OK)
+        return result
 
     def enter_training(self, state: dict):
         for service in reversed(SERVICES):
