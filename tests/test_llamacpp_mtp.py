@@ -102,6 +102,40 @@ class LlamaMTPTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("draft head not found", result.stderr)
 
+    def test_embedded_mtp_starts_without_draft_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            binary = root / "server"
+            binary.write_text(
+                '#!/bin/bash\nif [[ "$1" == "--help" ]]; then\n'
+                '  printf "%s\\n" "$FAKE_HELP"\nelif [[ "$1" == "--version" ]]; then\n'
+                '  printf "%s\\n" "build (6fcaa16)"\nelse\n'
+                '  printf "%s\\n" "$@"\nfi\n'
+            )
+            binary.chmod(0o755)
+            (root / "main.gguf").write_bytes(b"main")
+            env = dict(os.environ, LLAMA_SERVER_BIN=str(binary), MODEL_DIR=str(root),
+                       MODEL_FILE="main.gguf", SPEC_TYPE="draft-mtp", EMBEDDED_MTP="true",
+                       SPEC_DRAFT_N_MAX="2", FAKE_HELP="built-in: draft-mtp")
+            result = subprocess.run([str(ROOT / "services/eliza-medium/start-llamacpp.sh")],
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            args = result.stdout.splitlines()[1:]
+            self.assertEqual(args[args.index("--spec-type") + 1], "draft-mtp")
+            self.assertEqual(args[args.index("--spec-draft-n-max") + 1], "2")
+            self.assertNotIn("--model-draft", args)
+            env["FAKE_HELP"] = "stock server"
+            result = subprocess.run([str(ROOT / "services/eliza-medium/start-llamacpp.sh")],
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 78)
+            self.assertIn("embedded draft-mtp", result.stderr)
+            env["FAKE_HELP"] = "built-in: draft-mtp"
+            del env["EMBEDDED_MTP"]
+            result = subprocess.run([str(ROOT / "services/eliza-medium/start-llamacpp.sh")],
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 78)
+            self.assertIn("EMBEDDED_MTP=true", result.stderr)
+
     def test_tui_setup_selects_pinned_runtime_and_requires_draft(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)

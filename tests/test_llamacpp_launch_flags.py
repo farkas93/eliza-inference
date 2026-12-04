@@ -77,6 +77,44 @@ class LlamaCppLaunchFlagTest(unittest.TestCase):
         self.assertIn("--no-kv-unified", args)
         self.assertNotIn("--kv-unified", args)
 
+    def test_medium_launcher_passes_vision_projector(self) -> None:
+        (self.model_dir / "mmproj-BF16.gguf").write_bytes(b"projector")
+        args = self.launch("services/eliza-medium/start-llamacpp.sh", MMPROJ_FILE="mmproj-BF16.gguf")
+        self.assertEqual(args[args.index("--mmproj") + 1], str(self.model_dir / "mmproj-BF16.gguf"))
+
+    def test_medium_launcher_starts_text_only_when_projector_is_missing(self) -> None:
+        env = dict(os.environ, LLAMA_SERVER_BIN=str(self.server),
+                   MODEL_DIR=str(self.model_dir), MODEL_FILE="main.gguf",
+                   MMPROJ_FILE="mmproj-BF16.gguf")
+        result = subprocess.run([str(ROOT / "services/eliza-medium/start-llamacpp.sh")],
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("text-only", result.stderr)
+        args = result.stdout.splitlines()[1:]
+        self.assertNotIn("--mmproj", args)
+
+    def test_medium_launcher_passes_load_lazy_and_moe_cache_knobs(self) -> None:
+        args = self.launch(
+            "services/eliza-medium/start-llamacpp.sh",
+            LOAD_MODE="mmap",
+            LAZY_MODE="on",
+            MOE_CACHE_MIB="4096",
+        )
+        self.assertEqual(args[args.index("--load-mode") + 1], "mmap")
+        self.assertEqual(args[args.index("--lazy-mode") + 1], "on")
+        self.assertEqual(args[args.index("--moe-cache-mib") + 1], "4096")
+
+    def test_medium_launcher_keeps_first_shard_for_auto_discovery(self) -> None:
+        quant_dir = self.model_dir / "UD-IQ4_XS"
+        quant_dir.mkdir()
+        (quant_dir / "model-00001-of-00002.gguf").write_bytes(b"shard1")
+        (quant_dir / "model-00002-of-00002.gguf").write_bytes(b"shard2")
+        args = self.launch(
+            "services/eliza-medium/start-llamacpp.sh",
+            MODEL_FILE="UD-IQ4_XS/model-00001-of-00002.gguf",
+        )
+        self.assertEqual(args[args.index("-m") + 1], str(quant_dir / "model-00001-of-00002.gguf"))
+
     def test_small_launcher_supports_the_same_knobs(self) -> None:
         args = self.launch(
             "services/eliza-small/start-llamacpp.sh",

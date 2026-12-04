@@ -16,6 +16,8 @@
 | `medium/qwen3.6-27b-nvfp4-vllm-256k` | vLLM | `262144` | Experimental Qwen3.6 vLLM profile |
 | `medium/qwen3-coder-next-sglang-256k` | SGLang | `262144` | Agentic coding profile |
 | `medium/qwen3-coder-next-ud-q4-k-m-llamacpp-256k` | llama.cpp | `262144` | Agentic coding llama.cpp fallback |
+| `medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k` | llama.cpp | `262144` | Qwen4 MoE (35B total, 3B active), vision, MTP, desktop 24 GiB |
+| `medium/qwen4-35b-a3b-ud-iq4-xs-24gb-96k` | llama.cpp | `98304` | Qwen4 MoE (35B total, 3B active), wider VRAM margin, desktop 24 GiB |
 | `medium/deepseek-v4-flash-ds4-128k` | ds4 | `131072` | Conservative DS4 profile |
 | `medium/deepseek-v4-flash-ds4-256k` | ds4 | `262144` | Alternative DS4 256K long-context profile |
 | `medium/glm-5.3-flash-ds4-256k` | ds4 | `262144` | GLM 5.3 Flash Q2, MTP + disk KV, dedicated GPU |
