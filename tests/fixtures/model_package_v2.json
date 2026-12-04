@@ -1,0 +1,12 @@
+{
+  "expected_release_id": "example-model-d3a86d45a3485d237a766e45af6c0372141bb68ad5502c868c594d22e16f283e",
+  "manifest": {
+    "schema_version": 2,
+    "model_name": "example-model",
+    "package_kind": "adapter",
+    "model": {"architecture": "example"},
+    "lineage": {},
+    "dependencies": [{"provider": "huggingface", "id": "org/base", "revision": "0123456789abcdef0123456789abcdef01234567"}],
+    "artifacts": [{"path": "weights/part.safetensors", "role": "weights", "format": "safetensors", "size_bytes": 6, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "uri": "s3://models/home-assistant/blobs/sha256/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/part.safetensors"}]
+  }
+}

@@ -182,8 +182,10 @@ def main():
                     if args.ids_only:
                         print(entry["release_id"])
                     else:
-                        print(f"{entry['release_id']}\t{entry['model_name']}\t{entry.get('quantization')}\t"
-                              f"{entry['model_sha256']}\t{entry['model_uri']}")
+                        print(f"{entry['release_id']}\t{entry['model_name']}\t"
+                              f"{entry.get('artifact_formats') or entry.get('quantization')}\t"
+                              f"{entry.get('manifest_sha256') or entry.get('model_sha256')}\t"
+                              f"{entry.get('manifest_uri') or entry.get('model_uri')}")
             else:
                 result = acquire_model_release(root=root, release_id=args.release_id,
                                                models_bucket=args.models_bucket, activate=args.activate)

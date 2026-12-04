@@ -8,6 +8,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 class ModelReleaseError(RuntimeError):
@@ -15,7 +16,7 @@ class ModelReleaseError(RuntimeError):
 
 
 MARKER_CATALOG = "polaris.eliza_releases.model_releases"
-SUPPORTED_MARKER_VERSIONS = {1, 2}
+SUPPORTED_MARKER_VERSIONS = {1, 2, 3}
 ATTEMPT_SUBPREFIX = "attempts/"
 
 
@@ -68,6 +69,138 @@ def _read_json(s3, bucket: str, key: str) -> dict:
         body.close()
 
 
+def _package_identity(manifest):
+    artifacts = [{field: artifact.get(field, {}) if field == "metadata" else artifact[field]
+                  for field in ("path", "role", "format", "sha256", "size_bytes", "metadata")}
+                 for artifact in manifest["artifacts"]]
+    body = {"model_name": manifest["model_name"], "package_kind": manifest["package_kind"],
+            "model": manifest.get("model", {}), "lineage": manifest.get("lineage", {}),
+            "artifacts": sorted(artifacts, key=lambda item: item["path"]),
+            "dependencies": sorted(manifest.get("dependencies", []),
+                                   key=lambda item: json.dumps(item, sort_keys=True))}
+    data = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                      allow_nan=False).encode()
+    return manifest["model_name"] + "-" + hashlib.sha256(data).hexdigest()
+
+
+def _acquire_package_v3(*, root, manager, s3, bucket, prefix, marker, release_id, activate):
+    uri, expected = marker.get("manifest_uri"), marker.get("manifest_sha256")
+    expected_key = "/".join(part for part in (prefix, "releases", release_id, "manifest.json") if part)
+    if uri != f"s3://{bucket}/{expected_key}" or not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+        raise ModelReleaseError("Invalid cataloged manifest URI or checksum")
+    body = s3.get_object(Bucket=bucket, Key=expected_key)["Body"]
+    try:
+        payload = body.read()
+    finally:
+        body.close()
+    if hashlib.sha256(payload).hexdigest() != expected:
+        raise ModelReleaseError("Release manifest failed SHA-256 verification")
+    manifest = json.loads(payload)
+    version = manifest.get("schema_version")
+    if manifest.get("release_id") != release_id or manifest.get("manifest_uri") != uri:
+        raise ModelReleaseError("Manifest identity does not match its marker")
+    if version == 1:
+        artifacts = [{"path": item["name"], "uri": item["uri"], "sha256": item["sha256"],
+                      "size_bytes": item["size"], "format": "gguf", "role": "weights",
+                      "metadata": {"quantization": manifest.get("quant")}}
+                     for item in manifest.get("artifacts", [])]
+        architecture = manifest.get("architecture")
+    elif version == 2:
+        try:
+            if _package_identity(manifest) != release_id:
+                raise ModelReleaseError("Package identity does not match release ID")
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ModelReleaseError("Invalid package identity") from exc
+        artifacts = manifest.get("artifacts", [])
+        architecture = manifest.get("model", {}).get("architecture")
+    else:
+        raise ModelReleaseError(f"Unsupported manifest version: {version!r}")
+    if not isinstance(artifacts, list) or not artifacts:
+        raise ModelReleaseError("Release package has no artifacts")
+    package_root = manager.model_home / "releases"
+    package_root.mkdir(parents=True, exist_ok=True)
+    target = package_root / release_id
+    seen = set()
+    with tempfile.TemporaryDirectory(prefix=".package-", dir=package_root) as tmp:
+        staging = Path(tmp)
+        for artifact in artifacts:
+            path = artifact.get("path")
+            digest, size, object_uri = artifact.get("sha256"), artifact.get("size_bytes"), artifact.get("uri")
+            if (not isinstance(path, str) or not path or path.startswith("/") or "\\" in path
+                    or any(part in {"", ".", ".."} for part in path.split("/")) or path in seen):
+                raise ModelReleaseError("Invalid or duplicate package artifact path")
+            seen.add(path)
+            if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest) or type(size) is not int or size <= 0:
+                raise ModelReleaseError("Invalid package artifact checksum or size")
+            parsed = urlsplit(object_uri if isinstance(object_uri, str) else "")
+            key = parsed.path.lstrip("/")
+            expected_prefix = "/".join(part for part in (prefix, "blobs", "sha256", digest) if part) + "/"
+            if (parsed.scheme != "s3" or parsed.netloc != bucket or parsed.query or parsed.fragment
+                    or not key.startswith(expected_prefix) or any(part in {"", ".", ".."} for part in key.split("/"))):
+                raise ModelReleaseError("Invalid content-addressed artifact URI")
+            file = staging / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            s3.download_file(bucket, key, str(file))
+            if file.stat().st_size != size or _sha256(file) != digest:
+                raise ModelReleaseError("Downloaded package artifact failed size/SHA-256 verification")
+        if target.is_symlink():
+            raise ModelReleaseError("Existing package directory cannot be a symlink")
+        if target.exists():
+            for artifact in artifacts:
+                file = target / artifact["path"]
+                if (not file.resolve().is_relative_to(target.resolve()) or not file.is_file() or file.is_symlink()
+                        or file.stat().st_size != artifact["size_bytes"]
+                        or _sha256(file) != artifact["sha256"]):
+                    raise ModelReleaseError("Existing package does not match its manifest")
+        else:
+            os.rename(staging, target)
+    result = {"release_id": release_id, "package_path": str(target), "artifact_count": len(artifacts),
+              "marker_version": 3, "manifest_sha256": expected}
+    ggufs = [item for item in artifacts if item.get("format") == "gguf" and item.get("role") == "weights"]
+    if len(ggufs) != 1:
+        if activate:
+            raise ModelReleaseError("Activation requires exactly one GGUF weights artifact; package is acquired")
+        return result
+    artifact = ggufs[0]
+    family = {"qwen3_5_conditional_generation": "qwen3.5", "gemma4_conditional_generation": "gemma4"}.get(architecture)
+    quantization = artifact.get("metadata", {}).get("quantization")
+    if not family or str(quantization or "").lower().replace("_", "-") not in {"q4-k-m", "q5-k-m", "q8-0", "f16"}:
+        if activate:
+            raise ModelReleaseError("Activation is unsupported for this architecture or quantization; package is acquired")
+        return result
+    model_file = artifact["path"]
+    if "/" in model_file or not re.fullmatch(r"[A-Za-z0-9._-]+\.gguf", model_file):
+        raise ModelReleaseError("GGUF activation requires a safe root-level filename")
+    digest = artifact["sha256"]
+    name = manifest["model_name"]
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", name):
+        raise ModelReleaseError("Manifest model name is unsafe for profile creation")
+    profile_id = f"small/{name}-{digest[:12]}-llamacpp-8k"
+    profile_path = root / "configs/profiles" / f"{profile_id}.env"
+    profile_path.parent.mkdir(parents=True, exist_ok=True)
+    reasoning = 'REASONING="off"\nREASONING_BUDGET="0"\n' if family == "gemma4" else ""
+    profile = ('SERVICE_NAME="eliza-small"\nBACKEND="llamacpp"\nVOICE_MODE="text"\n'
+               f'MODEL_FAMILY="{family}"\nMODEL_DIR="$MODEL_HOME/releases/{release_id}"\nMODEL_FILE="{model_file}"\n'
+               f'MODEL_NAME="{name}-{str(quantization).lower().replace("_", "-")}"\n'
+               'HOST="${DEFAULT_HOST:-0.0.0.0}"\nPORT="${ELIZA_SMALL_PORT:-8002}"\n'
+               'CTX_SIZE="8192"\nBATCH_SIZE="1024"\nUBATCH_SIZE="1024"\n'
+               'N_GPU_LAYERS="999"\nJINJA="true"\nFLASH_ATTN="auto"\n' + reasoning)
+    if profile_path.exists() and profile_path.read_text(encoding="utf-8") != profile:
+        raise ModelReleaseError("Generated profile already exists with different contents")
+    if not profile_path.exists():
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=profile_path.parent,
+                                         prefix=".profile-", delete=False) as handle:
+            handle.write(profile)
+            temporary_profile = Path(handle.name)
+        temporary_profile.replace(profile_path)
+    result.update(model_path=str(target / model_file), profile_id=profile_id,
+                  profile_path=str(profile_path), sha256=digest, quantization=quantization)
+    if activate:
+        subprocess.run([str(root / "scripts/start"), "eliza-small", "--profile", profile_id], cwd=root, check=True)
+        result["activated"] = True
+    return result
+
+
 def list_published_releases(*, root: Path, models_bucket: str | None = None) -> list[dict]:
     from .model_manager import ModelManager
 
@@ -114,6 +247,9 @@ def acquire_model_release(*, root: Path, release_id: str, models_bucket: str | N
     marker_version = _marker_version(marker)
     if marker.get("release_id") != release_id or marker.get("models_bucket") != bucket:
         raise ModelReleaseError("Catalog marker identity or bucket does not match the requested release")
+    if marker_version == 3:
+        return _acquire_package_v3(root=root, manager=manager, s3=s3, bucket=bucket, prefix=prefix,
+                                   marker=marker, release_id=release_id, activate=activate)
     model_uri = marker.get("model_uri")
     if not isinstance(model_uri, str) or not model_uri.startswith(f"s3://{bucket}/"):
         raise ModelReleaseError("Catalog marker has an invalid model URI")

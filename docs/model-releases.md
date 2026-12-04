@@ -1,6 +1,6 @@
 # Acquire a cataloged GGUF release
 
-The final GGUF object lives in the immutable `MODELS_BUCKET`. Polaris is the
+The model package artifacts live in the immutable `MODELS_BUCKET`. Polaris is the
 canonical catalog; after its row commits, the Dagster registration job writes a
 small `MODELS_PREFIX/cataloged/<release-id>.json` projection for serving hosts.
 The projection is not authoritative and must never be written by the exporter.
@@ -11,12 +11,14 @@ eliza-cli model install <release-id>
 eliza-cli model install <release-id> --activate
 ```
 
-The installer accepts only a Polaris-published marker, verifies the immutable
-object URI, size, and SHA-256, then downloads to a temporary file and atomically
-installs under `$MODEL_HOME/releases/<release-id>/`. It creates a local-only
-`eliza-small` profile pointing at that versioned path. `--activate` starts the
-service with the generated profile. No manual copy/rename or Hub download is
-needed.
+The installer accepts only a Polaris-published marker. Version-3 markers point
+to a checksummed manifest; the installer verifies the manifest, downloads every
+artifact to a temporary package directory, verifies size and SHA-256, and
+atomically installs under `$MODEL_HOME/releases/<release-id>/`. Older v1/v2
+markers remain supported. Unsupported formats can be listed and acquired, but
+activation remains GGUF-only. For a supported GGUF the installer creates a
+local-only `eliza-small` profile; `--activate` starts it. External dependencies
+are recorded in the manifest and are not automatically resolved by acquisition.
 
 The inference `.env` must provide `MODELS_BUCKET` (defaults to `eliza-models`),
 `MODELS_PREFIX` (defaults to `home-assistant`), `STORAGE_URL`, and credentials
