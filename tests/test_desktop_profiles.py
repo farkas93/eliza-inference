@@ -92,5 +92,67 @@ class DesktopProfileTest(unittest.TestCase):
                 self.assertEqual(parse_env(PROFILE_DIR / f"{target}.env")["HARDWARE"], DESKTOP_CLASS)
 
 
+class Qwen4DesktopProfileTest(unittest.TestCase):
+    QWEN4_GLOB = "medium/qwen4-35b-a3b-ud-iq4-xs-24gb-*.env"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.profiles = sorted(PROFILE_DIR.glob(cls.QWEN4_GLOB))
+
+    def test_qwen4_ladder_exists(self) -> None:
+        self.assertEqual(
+            {path.name for path in self.profiles},
+            {"qwen4-35b-a3b-ud-iq4-xs-24gb-256k.env", "qwen4-35b-a3b-ud-iq4-xs-24gb-96k.env"},
+        )
+
+    def test_qwen4_profiles_fit_the_24gb_class(self) -> None:
+        for path in self.profiles:
+            with self.subTest(profile=path.name):
+                values = parse_env(path)
+                self.assertEqual(values["BACKEND"], "llamacpp")
+                self.assertEqual(values["HARDWARE"], DESKTOP_CLASS)
+                self.assertEqual(values["MODEL_FILE"], "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf")
+                self.assertEqual(values["HF_INCLUDE_MODEL"], "UD-IQ4_XS/*")
+                self.assertEqual(values["MMPROJ_FILE"], "mmproj-BF16.gguf")
+                self.assertEqual(values["N_GPU_LAYERS"], "auto")
+                self.assertEqual(values["CACHE_TYPE_K"], "q8_0")
+                self.assertIn(values["CACHE_TYPE_V"], {"q8_0", "q4_0"})
+                self.assertEqual(values["OVERRIDE_TENSOR"], "per_layer_token_embd=CPU")
+                self.assertEqual(values["LOAD_MODE"], "mmap")
+                self.assertEqual(values["LAZY_MODE"], "on")
+                self.assertEqual(values["SPEC_TYPE"], "draft-mtp")
+                self.assertEqual(values["EMBEDDED_MTP"], "true")
+                self.assertEqual(values["SPEC_DRAFT_N_MAX"], "2")
+                self.assertLessEqual(int(values["UBATCH_SIZE"]), int(values["BATCH_SIZE"]))
+                self.assertIn("FIT_TARGET", values)
+
+    def test_qwen4_contexts_match_their_names(self) -> None:
+        for path in self.profiles:
+            with self.subTest(profile=path.name):
+                values = parse_env(path)
+                if path.name.endswith("256k.env"):
+                    self.assertEqual(int(values["CTX_SIZE"]), 262144)
+                    self.assertEqual(values["CACHE_TYPE_V"], "q4_0")
+                else:
+                    self.assertEqual(int(values["CTX_SIZE"]), 98304)
+                    self.assertEqual(values["CACHE_TYPE_V"], "q8_0")
+
+    def test_qwen4_preflight_uses_vram_resident_weights(self) -> None:
+        # VRAM-resident artifacts: main shard + vision projector. The 11 GiB
+        # engram shard stays on the SSD and must not count against VRAM.
+        main_shard = 20_516_282_464
+        projector = 902_822_144
+        expected = (main_shard + projector + 1024 * 1024 - 1) // (1024 * 1024)
+        self.assertEqual(expected, 20_427)
+        for path in self.profiles:
+            with self.subTest(profile=path.name):
+                values = parse_env(path)
+                self.assertEqual(int(values["PREFLIGHT_WEIGHTS_MIB"]), expected)
+
+    def test_qwen4_model_aliases_are_unique_and_desktop_scoped(self) -> None:
+        names = [parse_env(path)["MODEL_NAME"] for path in self.profiles]
+        self.assertEqual(set(names), {"qwen4-35b-a3b-ud-iq4-xs-256k", "qwen4-35b-a3b-ud-iq4-xs-96k"})
+
+
 if __name__ == "__main__":
     unittest.main()

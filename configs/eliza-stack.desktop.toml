@@ -62,3 +62,19 @@ public_name = "qwen3.8-27b-ud-iq4-xs-16k"
 actual_model = "unsloth/Qwen3.8-27B-GGUF (UD-IQ4_XS)"
 base_url = "http://127.0.0.1:8001/v1"
 purpose = "desktop lowest latency; four slots at 16k context each"
+
+[models."qwen4-35b-a3b-ud-iq4-xs-desktop-256k"]
+service = "eliza-medium"
+profile = "medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k"
+public_name = "qwen4-35b-a3b-ud-iq4-xs-256k"
+actual_model = "unsloth/Qwen4-35B-A3B-GGUF (UD-IQ4_XS)"
+base_url = "http://127.0.0.1:8001/v1"
+purpose = "desktop opt-in; Qwen4 MoE (35B total, 3B active), 256k context, vision, embedded MTP, engram on SSD"
+
+[models."qwen4-35b-a3b-ud-iq4-xs-desktop-96k"]
+service = "eliza-medium"
+profile = "medium/qwen4-35b-a3b-ud-iq4-xs-24gb-96k"
+public_name = "qwen4-35b-a3b-ud-iq4-xs-96k"
+actual_model = "unsloth/Qwen4-35B-A3B-GGUF (UD-IQ4_XS)"
+base_url = "http://127.0.0.1:8001/v1"
+purpose = "desktop opt-in; Qwen4 MoE (35B total, 3B active), 96k context with wider VRAM margin, vision, embedded MTP"

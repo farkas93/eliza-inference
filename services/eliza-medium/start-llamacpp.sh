@@ -17,6 +17,11 @@ elif [[ "${LLAMA_RUNTIME:-}" == "qwen4-mtp" ]]; then
   MTP_SETUP_OPTION="--qwen4-mtp"
 fi
 MODEL_PATH="${MODEL_PATH:-${MODEL_DIR:?MODEL_DIR is required}/${MODEL_FILE:?MODEL_FILE is required}}"
+MMPROJ_PATH="${MMPROJ_PATH:-}"
+
+if [[ -z "$MMPROJ_PATH" && -n "${MMPROJ_FILE:-}" ]]; then
+  MMPROJ_PATH="${MODEL_DIR:?MODEL_DIR is required}/$MMPROJ_FILE"
+fi
 
 cmd=(
   "$LLAMA_SERVER_BIN"
@@ -33,42 +38,59 @@ if [[ "$N_GPU_LAYERS" != "auto" ]]; then
   cmd+=(--n-gpu-layers "$N_GPU_LAYERS")
 fi
 
+if [[ -n "$MMPROJ_PATH" && -f "$MMPROJ_PATH" ]]; then
+  cmd+=(--mmproj "$MMPROJ_PATH")
+elif [[ -n "$MMPROJ_PATH" ]]; then
+  echo "Warning: mmproj file not found, starting text-only: $MMPROJ_PATH" >&2
+fi
+
 if [[ "${JINJA:-true}" == "true" ]]; then
   cmd+=(--jinja)
 fi
 
 if [[ -n "${SPEC_TYPE:-}" ]]; then
   if [[ "$SPEC_TYPE" == "draft-mtp" ]]; then
-    if [[ -z "${DRAFT_MODEL_FILE:-}" ]]; then
-      echo "draft-mtp requires DRAFT_MODEL_FILE" >&2
-      exit 78
-    fi
-    draft_path="${DRAFT_MODEL_PATH:-$MODEL_DIR/$DRAFT_MODEL_FILE}"
-    if [[ ! -f "$draft_path" ]]; then
-      echo "MTP draft head not found: $draft_path. Run scripts/download-models with this profile." >&2
+    if [[ -z "${DRAFT_MODEL_FILE:-}" && "${EMBEDDED_MTP:-}" != "true" ]]; then
+      echo "draft-mtp requires DRAFT_MODEL_FILE or EMBEDDED_MTP=true" >&2
       exit 78
     fi
     help_output="$("$LLAMA_SERVER_BIN" --help 2>&1)" || {
-      echo "MTP runtime unavailable; run ./scripts/setup llamacpp $MTP_SETUP_OPTION" >&2
+      if [[ -z "${DRAFT_MODEL_FILE:-}" ]]; then
+        echo "MTP runtime unavailable; use a recent mainline llama.cpp with Qwen4 MTP support" >&2
+      else
+        echo "MTP runtime unavailable; run ./scripts/setup llamacpp $MTP_SETUP_OPTION" >&2
+      fi
       exit 78
     }
     if [[ "$help_output" != *draft-mtp* ]]; then
-      echo "Selected llama-server lacks draft-mtp support; run ./scripts/setup llamacpp $MTP_SETUP_OPTION" >&2
+      if [[ -z "${DRAFT_MODEL_FILE:-}" ]]; then
+        echo "Selected llama-server lacks embedded draft-mtp support; use a recent mainline llama.cpp with Qwen4 MTP support" >&2
+      else
+        echo "Selected llama-server lacks draft-mtp support; run ./scripts/setup llamacpp $MTP_SETUP_OPTION" >&2
+      fi
       exit 78
     fi
-    if [[ -n "$EXPECTED_MTP_REVISION" ]]; then
-      version_output="$("$LLAMA_SERVER_BIN" --version 2>&1)" || exit 78
-      if [[ "$version_output" != *"${EXPECTED_MTP_REVISION:0:7}"* ]]; then
-        echo "MTP runtime revision mismatch; run ./scripts/setup llamacpp $MTP_SETUP_OPTION (expected ${EXPECTED_MTP_REVISION:0:7})" >&2
+    if [[ -n "${DRAFT_MODEL_FILE:-}" ]]; then
+      draft_path="${DRAFT_MODEL_PATH:-$MODEL_DIR/$DRAFT_MODEL_FILE}"
+      if [[ ! -f "$draft_path" ]]; then
+        echo "MTP draft head not found: $draft_path. Run scripts/download-models with this profile." >&2
         exit 78
       fi
+      if [[ -n "$EXPECTED_MTP_REVISION" ]]; then
+        version_output="$("$LLAMA_SERVER_BIN" --version 2>&1)" || exit 78
+        if [[ "$version_output" != *"${EXPECTED_MTP_REVISION:0:7}"* ]]; then
+          echo "MTP runtime revision mismatch; run ./scripts/setup llamacpp $MTP_SETUP_OPTION (expected ${EXPECTED_MTP_REVISION:0:7})" >&2
+          exit 78
+        fi
+      fi
+      checker="${BASE_VENV:-$ROOT_DIR/.venvs/base}/bin/python"
+      if [[ ! -x "$checker" ]]; then
+        checker="$(command -v python3)"
+      fi
+      "$checker" "$ROOT_DIR/scripts/lib/model_artifacts.py" "$MODEL_PATH" "$draft_path"
+      cmd+=(--model-draft "$draft_path")
     fi
-    checker="${BASE_VENV:-$ROOT_DIR/.venvs/base}/bin/python"
-    if [[ ! -x "$checker" ]]; then
-      checker="$(command -v python3)"
-    fi
-    "$checker" "$ROOT_DIR/scripts/lib/model_artifacts.py" "$MODEL_PATH" "$draft_path"
-    cmd+=(--model-draft "$draft_path" --spec-draft-n-max "${SPEC_DRAFT_N_MAX:-3}")
+    cmd+=(--spec-draft-n-max "${SPEC_DRAFT_N_MAX:-3}")
   fi
   cmd+=(--spec-type "$SPEC_TYPE")
 fi
@@ -115,6 +137,18 @@ fi
 
 if [[ -n "${N_CPU_MOE:-}" ]]; then
   cmd+=(--n-cpu-moe "$N_CPU_MOE")
+fi
+
+if [[ -n "${LOAD_MODE:-}" ]]; then
+  cmd+=(--load-mode "$LOAD_MODE")
+fi
+
+if [[ -n "${LAZY_MODE:-}" ]]; then
+  cmd+=(--lazy-mode "$LAZY_MODE")
+fi
+
+if [[ -n "${MOE_CACHE_MIB:-}" ]]; then
+  cmd+=(--moe-cache-mib "$MOE_CACHE_MIB")
 fi
 
 if [[ "${KV_UNIFIED:-}" == "on" ]]; then

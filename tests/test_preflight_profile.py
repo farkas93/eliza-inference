@@ -77,6 +77,19 @@ class PreflightProfileTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("skipping VRAM check", result.stdout)
 
+    def test_vram_resident_override_relaxes_the_fit_check(self) -> None:
+        # Grow the artifact to 30 MiB: free VRAM (1030 MiB) cannot hold
+        # weights plus the 1024 MiB margin, but can hold the small
+        # VRAM-resident override (5 + 1024 <= 1030).
+        with self.model.open("r+b") as handle:
+            handle.seek(20 * 1024 * 1024 - 1)
+            handle.write(bytes(10 * 1024 * 1024))
+        result = self.run_preflight(FAKE_USED_MIB="23546")
+        self.assertEqual(result.returncode, 78)
+        result = self.run_preflight(FAKE_USED_MIB="23546", PREFLIGHT_WEIGHTS_MIB="5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("VRAM-resident", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

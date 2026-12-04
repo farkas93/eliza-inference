@@ -52,13 +52,19 @@ case "$SERVICE" in
         --local-dir "$MODEL_DIR"
       if [[ -n "${DRAFT_MODEL_FILE:-}" ]]; then
         draft_revision="${DRAFT_MODEL_REVISION:-${MODEL_REVISION:-}}"
-        revision_args=()
+        draft_args=()
         if [[ -n "$draft_revision" ]]; then
-          revision_args=(--revision "$draft_revision")
+          draft_args=(--revision "$draft_revision")
         fi
         hf_download "${DRAFT_MODEL_REPO:-$MODEL_REPO}" \
-          "${revision_args[@]}" \
+          "${draft_args[@]}" \
           --include "$DRAFT_MODEL_FILE" \
+          --local-dir "$MODEL_DIR"
+      fi
+      if [[ -n "${MMPROJ_FILE:-}" ]]; then
+        hf_download "$MODEL_REPO" \
+          "${revision_args[@]}" \
+          --include "$MMPROJ_FILE" \
           --local-dir "$MODEL_DIR"
       fi
     elif [[ "${BACKEND:-vllm}" == "ds4" ]]; then

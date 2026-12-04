@@ -98,6 +98,11 @@ def main() -> int:
         print(f"Missing or empty model artifact: {resolved}", flush=True)
         return CONFIG_ERROR
 
+    try:
+        vram_weights = int(os.environ.get("PREFLIGHT_WEIGHTS_MIB", ""))
+    except ValueError:
+        vram_weights = weights
+
     free = free_vram_mib()
     if free is None:
         print(f"[preflight] weights {weights} MiB; nvidia-smi unavailable, skipping VRAM check", flush=True)
@@ -108,9 +113,9 @@ def main() -> int:
     except ValueError:
         margin = 1024
 
-    if weights + margin > free:
+    if vram_weights + margin > free:
         print(
-            f"Model weights need {weights} MiB plus a {margin} MiB margin, but only {free} MiB "
+            f"Model weights need {vram_weights} MiB plus a {margin} MiB margin, but only {free} MiB "
             f"of VRAM is free: {resolved}. Close GPU users, lower CTX_SIZE/N_GPU_LAYERS, or use a "
             "smaller profile (see configs/profiles/medium/qwen3.8-27b-ud-iq4-xs-24gb-*).",
             flush=True,
@@ -129,7 +134,14 @@ def main() -> int:
         print("[preflight] warning: no swap configured; long loads may be killed by the OOM killer",
               file=sys.stderr, flush=True)
 
-    print(f"[preflight] ok: weights {weights} MiB, free VRAM {free} MiB, margin {margin} MiB", flush=True)
+    if vram_weights != weights:
+        print(
+            f"[preflight] ok: weights {weights} MiB total ({vram_weights} MiB VRAM-resident), "
+            f"free VRAM {free} MiB, margin {margin} MiB",
+            flush=True,
+        )
+    else:
+        print(f"[preflight] ok: weights {weights} MiB, free VRAM {free} MiB, margin {margin} MiB", flush=True)
     return 0
 
 
