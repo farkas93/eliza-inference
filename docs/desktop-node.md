@@ -83,7 +83,7 @@ Then run the node:
 
 ## Profile Ladder
 
-All 24 GiB profiles use the same UD IQ4_XS checkpoint, `--flash-attn on`,
+The Qwen3.8-27B 24 GiB profiles use the same UD IQ4_XS checkpoint, `--flash-attn on`,
 `N_GPU_LAYERS=auto` (let the runtime decide the offload), and batch 512/128.
 
 | profile | slots | context per slot | KV caches | use |
@@ -111,8 +111,8 @@ that need a shared pool can set `KV_UNIFIED="on"`.
 Qwen4-35B-A3B is a mixture-of-experts model: 35B parameters total with ~3B
 active per token (256 experts, 8 routed + 1 shared). Its 40 layers are 30
 Gated DeltaNet linear-attention layers (constant ~30 MiB/slot state) plus 10
-Qwen Sparse Attention layers (16 Q heads, 2 KV heads, head dim 256), so only
-the 10 QSA layers contribute context-scaling KV.
+Qwen Sparse Attention layers (16 Q heads, 2 KV heads, head dim 256). The QSA
+layers use context-scaling KV and an additional indexer cache.
 
 Full-attention KV per token: 10 layers × 2 heads × 256 dims × 2 (K+V).
 
@@ -122,27 +122,38 @@ Full-attention KV per token: 10 layers × 2 heads × 256 dims × 2 (K+V).
 | q8_0 | ~10.6 KiB | 1.0 GiB | 2.7 GiB |
 | q8_0 K + q4_0 V | ~8.1 KiB | 0.76 GiB | 2.0 GiB |
 
+These figures cover attention KV only; the indexer cache, MTP state, projector,
+runtime buffers and display all add to the total memory footprint.
+
 The UD-IQ4_XS split is three files in `unsloth/Qwen4-35B-A3B-GGUF` (~30.7 GiB
-download): the main shard (~19.6 GiB, includes the 2B MTP head), the n-gram
-engram shard (~11.0 GiB), and the vision projector `mmproj-BF16.gguf` (~0.86
+download): the main shard (~19.1 GiB, includes the MTP head), the n-gram
+engram shard (~10.7 GiB), and the vision projector `mmproj-BF16.gguf` (~0.84
 GiB). The engram never enters VRAM: the profiles pin
 `per_layer_token_embd=CPU` and run with `--load-mode mmap --lazy-mode on`, so
-it streams from the NVMe through the page cache. On a 32 GiB box that keeps
-the engram mostly cached; keep swap available.
+it reads on demand through the page cache. How much stays cached depends on
+available RAM; keep swap available.
 
-VRAM budget per profile (compositor ~1 GiB, CUDA context ~0.7 GiB, compute
-buffers ~1 GiB at `-ub 128`):
+The profiles share the same model files, projector, and embedded MTP settings:
 
-| profile | weights + projector | KV cache | headroom |
-| --- | --- | --- | --- |
-| `qwen4-35b-a3b-ud-iq4-xs-24gb-96k` | ~20.4 GiB | 1.0 GiB (q8_0/q8_0) | ~0.4 GiB |
-| `qwen4-35b-a3b-ud-iq4-xs-24gb-256k` | ~20.4 GiB | 2.0 GiB (q8_0/q4_0) | ~0.6 GiB over → `N_GPU_LAYERS=auto` offloads a few MoE layers |
+| profile suffix | context | K/V cache | alias |
+| --- | ---: | --- | --- |
+| `24gb-96k` | 98 304 | q8_0/q8_0 | `medium/qwen4-desktop-96k` |
+| `24gb-128k` | 131 072 | q8_0/q8_0 | `medium/qwen4-desktop-128k` |
+| `24gb-192k` | 196 608 | q8_0/q4_0 | `medium/qwen4-desktop-192k` |
+| `24gb-256k` | 262 144 | q8_0/q4_0 | `medium/qwen4-desktop` |
+
+The q4_0 V cache reduces memory use at a potential quality cost. None of these
+profiles has been verified on this desktop: start with 128k, then try 192k if
+the load succeeds. `N_GPU_LAYERS=auto` lets the runtime choose placement but
+does not guarantee a fit or a particular offload. Display usage, indexer and
+MTP caches, and vision workloads all affect the available margin.
 
 `scripts/lib/preflight_profile.py` checks the VRAM-resident figure
 (`PREFLIGHT_WEIGHTS_MIB`, main shard + projector) rather than the measured
-shard total, which would include the SSD-resident engram.
+shard total, which would include the CPU-resident engram. This check does not
+account for all runtime allocations and does not guarantee the profile will fit.
 
-Both profiles enable the embedded MTP head (`--spec-type draft-mtp
+All four profiles enable the embedded MTP head (`--spec-type draft-mtp
 --spec-draft-n-max 2`, no separate draft file) and the vision projector
 (images are sent as base64 `image_url` content parts in chat completions; the
 launcher starts text-only with a warning if `mmproj-BF16.gguf` is missing).
@@ -152,15 +163,14 @@ They need a recent mainline llama.cpp build with Qwen4 support — the plain
 First boot, once, to measure the real ceiling before relying on a profile:
 
 ```bash
-./scripts/download-models eliza-medium --profile medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k
-./scripts/restart eliza-medium --profile medium/qwen4-desktop
+./scripts/download-models eliza-medium --profile medium/qwen4-desktop-128k
+./scripts/restart eliza-medium --profile medium/qwen4-desktop-128k
 curl -s localhost:8001/props | jq '{n_ctx: .default_generation_settings.n_ctx, slots: .total_slots}'
 ```
 
-`/props` reports what the server actually allocated. If the 256k load fails or
-the context shrank, drop to the 96k profile (`medium/qwen4-desktop-96k`)
-instead of forcing all layers onto the card. Verify on the actual machine
-before trusting these numbers.
+`/props` reports what the server actually allocated. Watch `nvidia-smi` during
+loading and image requests, then try `medium/qwen4-desktop-192k`. If a load
+fails or the context is smaller than requested, try a shorter profile.
 
 ## Clients
 

@@ -102,7 +102,7 @@ class Qwen4DesktopProfileTest(unittest.TestCase):
     def test_qwen4_ladder_exists(self) -> None:
         self.assertEqual(
             {path.name for path in self.profiles},
-            {"qwen4-35b-a3b-ud-iq4-xs-24gb-256k.env", "qwen4-35b-a3b-ud-iq4-xs-24gb-96k.env"},
+            {f"qwen4-35b-a3b-ud-iq4-xs-24gb-{context}.env" for context in ("96k", "128k", "192k", "256k")},
         )
 
     def test_qwen4_profiles_fit_the_24gb_class(self) -> None:
@@ -127,15 +127,14 @@ class Qwen4DesktopProfileTest(unittest.TestCase):
                 self.assertIn("FIT_TARGET", values)
 
     def test_qwen4_contexts_match_their_names(self) -> None:
+        expected = {"96k": (98304, "q8_0"), "128k": (131072, "q8_0"),
+                    "192k": (196608, "q4_0"), "256k": (262144, "q4_0")}
         for path in self.profiles:
             with self.subTest(profile=path.name):
                 values = parse_env(path)
-                if path.name.endswith("256k.env"):
-                    self.assertEqual(int(values["CTX_SIZE"]), 262144)
-                    self.assertEqual(values["CACHE_TYPE_V"], "q4_0")
-                else:
-                    self.assertEqual(int(values["CTX_SIZE"]), 98304)
-                    self.assertEqual(values["CACHE_TYPE_V"], "q8_0")
+                context, cache_v = expected[path.stem.rsplit("-", 1)[-1]]
+                self.assertEqual(int(values["CTX_SIZE"]), context)
+                self.assertEqual(values["CACHE_TYPE_V"], cache_v)
 
     def test_qwen4_preflight_uses_vram_resident_weights(self) -> None:
         # VRAM-resident artifacts: main shard + vision projector. The 11 GiB
@@ -151,7 +150,7 @@ class Qwen4DesktopProfileTest(unittest.TestCase):
 
     def test_qwen4_model_aliases_are_unique_and_desktop_scoped(self) -> None:
         names = [parse_env(path)["MODEL_NAME"] for path in self.profiles]
-        self.assertEqual(set(names), {"qwen4-35b-a3b-ud-iq4-xs-256k", "qwen4-35b-a3b-ud-iq4-xs-96k"})
+        self.assertEqual(set(names), {f"qwen4-35b-a3b-ud-iq4-xs-{context}" for context in ("96k", "128k", "192k", "256k")})
 
 
 if __name__ == "__main__":

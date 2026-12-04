@@ -35,6 +35,8 @@ case "$profile" in
   medium/qwen38-desktop-16k|medium/qwen38-desktop-turbo) profile="medium/qwen3.8-27b-ud-iq4-xs-24gb-16k-turbo" ;;
   medium/qwen4-35b-a3b-llamacpp-256k|medium/eliza-medium-qwen4-35b-a3b-llamacpp-256k|medium/qwen4-desktop|medium/eliza-medium-qwen4-desktop) profile="medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k" ;;
   medium/qwen4-35b-a3b-llamacpp-96k|medium/eliza-medium-qwen4-35b-a3b-llamacpp-96k|medium/qwen4-desktop-96k|medium/eliza-medium-qwen4-desktop-96k) profile="medium/qwen4-35b-a3b-ud-iq4-xs-24gb-96k" ;;
+  medium/qwen4-35b-a3b-llamacpp-128k|medium/eliza-medium-qwen4-35b-a3b-llamacpp-128k|medium/qwen4-desktop-128k|medium/eliza-medium-qwen4-desktop-128k) profile="medium/qwen4-35b-a3b-ud-iq4-xs-24gb-128k" ;;
+  medium/qwen4-35b-a3b-llamacpp-192k|medium/eliza-medium-qwen4-35b-a3b-llamacpp-192k|medium/qwen4-desktop-192k|medium/eliza-medium-qwen4-desktop-192k) profile="medium/qwen4-35b-a3b-ud-iq4-xs-24gb-192k" ;;
   medium/qwen3.5-122b-a10b-nvfp4-vllm|medium/eliza-medium-qwen3.5-122b-a10b-nvfp4-vllm) profile="medium/qwen3.5-122b-a10b-nvfp4-vllm-256k" ;;
   medium/qwen3.5-122b-a10b-nvfp4-sglang|medium/eliza-medium-qwen3.5-122b-a10b-nvfp4-sglang) profile="medium/qwen3.5-122b-a10b-nvfp4-sglang-256k" ;;
   medium/qwen3.5-122b-a10b-mxfp4-sglang|medium/eliza-medium-qwen3.5-122b-a10b-mxfp4-sglang) profile="medium/qwen3.5-122b-a10b-mxfp4-moe-sglang-256k" ;;
