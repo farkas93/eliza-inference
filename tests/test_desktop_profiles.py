@@ -124,7 +124,10 @@ class Qwen4DesktopProfileTest(unittest.TestCase):
                 self.assertEqual(values["EMBEDDED_MTP"], "true")
                 self.assertEqual(values["SPEC_DRAFT_N_MAX"], "2")
                 self.assertLessEqual(int(values["UBATCH_SIZE"]), int(values["BATCH_SIZE"]))
-                self.assertIn("FIT_TARGET", values)
+                # --fit-target aborts when --override-tensor is set, so these
+                # profiles reserve VRAM headroom explicitly via --n-cpu-moe.
+                self.assertNotIn("FIT_TARGET", values)
+                self.assertGreaterEqual(int(values["N_CPU_MOE"]), 1)
 
     def test_qwen4_contexts_match_their_names(self) -> None:
         expected = {"96k": (98304, "q8_0"), "128k": (131072, "q8_0"),
