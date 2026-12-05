@@ -135,18 +135,23 @@ available RAM; keep swap available.
 
 The profiles share the same model files, projector, and embedded MTP settings:
 
-| profile suffix | context | K/V cache | alias |
-| --- | ---: | --- | --- |
-| `24gb-96k` | 98 304 | q8_0/q8_0 | `medium/qwen4-desktop-96k` |
-| `24gb-128k` | 131 072 | q8_0/q8_0 | `medium/qwen4-desktop-128k` |
-| `24gb-192k` | 196 608 | q8_0/q4_0 | `medium/qwen4-desktop-192k` |
-| `24gb-256k` | 262 144 | q8_0/q4_0 | `medium/qwen4-desktop` |
+| profile suffix | context | K/V cache | `N_CPU_MOE` | alias |
+| --- | ---: | --- | --- | --- |
+| `24gb-96k` | 98 304 | q8_0/q8_0 | 1 | `medium/qwen4-desktop-96k` |
+| `24gb-128k` | 131 072 | q8_0/q8_0 | 2 | `medium/qwen4-desktop-128k` |
+| `24gb-192k` | 196 608 | q8_0/q4_0 | 4 | `medium/qwen4-desktop-192k` |
+| `24gb-256k` | 262 144 | q8_0/q4_0 | 6 | `medium/qwen4-desktop` |
 
-The q4_0 V cache reduces memory use at a potential quality cost. None of these
-profiles has been verified on this desktop: start with 128k, then try 192k if
-the load succeeds. `N_GPU_LAYERS=auto` lets the runtime choose placement but
-does not guarantee a fit or a particular offload. Display usage, indexer and
-MTP caches, and vision workloads all affect the available margin.
+The q4_0 V cache reduces memory use at a potential quality cost.
+
+VRAM headroom is set with `N_CPU_MOE` (experts of the first N layers stay on
+CPU; attention and KV remain on GPU). `--fit-target` cannot be used here:
+llama.cpp aborts its memory fitter whenever `--override-tensor` is set, so a
+bad guess at placement turns straight into a CUDA OOM crash instead of an
+automatic offload. A failed load keeps retrying every 60s under the
+supervisor — stop it with `./scripts/stop eliza-medium`, raise `N_CPU_MOE`
+in the profile by 2, and try again. These values still need on-device
+calibration.
 
 `scripts/lib/preflight_profile.py` checks the VRAM-resident figure
 (`PREFLIGHT_WEIGHTS_MIB`, main shard + projector) rather than the measured
@@ -170,7 +175,7 @@ curl -s localhost:8001/props | jq '{n_ctx: .default_generation_settings.n_ctx, s
 
 `/props` reports what the server actually allocated. Watch `nvidia-smi` during
 loading and image requests, then try `medium/qwen4-desktop-192k`. If a load
-fails or the context is smaller than requested, try a shorter profile.
+fails with a CUDA OOM, stop the service, raise `N_CPU_MOE` by 2, then retry.
 
 ## Clients
 
