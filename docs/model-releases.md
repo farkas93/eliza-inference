@@ -19,6 +19,12 @@ markers remain supported. Unsupported formats can be listed and acquired, but
 activation remains GGUF-only. For a supported GGUF the installer creates a
 local-only `eliza-small` profile; `--activate` starts it. External dependencies
 are recorded in the manifest and are not automatically resolved by acquisition.
+The exact verified manifest and an acquisition receipt are stored under
+`.eliza-release/` in the package. Replays verify local files and metadata without
+downloading again. Packages installed by the previous v3 reader receive local
+metadata after their existing files have been verified. Activation requires a
+full-weights package, one supported GGUF, no unresolved dependencies, and no
+additional required components unsupported by the generated profile.
 
 The inference `.env` must provide `MODELS_BUCKET` (defaults to `eliza-models`),
 `MODELS_PREFIX` (defaults to `home-assistant`), `STORAGE_URL`, and credentials

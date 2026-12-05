@@ -1,0 +1,4 @@
+[
+  {"dependencies": [{"kind": "model_release", "release_id": "base-release", "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}], "identity": "example-model-ed4625e4d0cf41303b453738b451d2d9fcf6a208bcd3cd0aa89e537d5946232a"},
+  {"dependencies": [{"kind": "external_model", "provider": "custom", "id": "org/base", "revision": "v1", "content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}], "identity": "example-model-3780c753d2e0eca627116ca9592726e985bdd8c9eb1935ce768bfcc63146be57"}
+]

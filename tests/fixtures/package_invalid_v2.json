@@ -1,0 +1,14 @@
+[
+  {"name": "boolean size", "field": "artifact", "key": "size_bytes", "value": true},
+  {"name": "bad digest", "field": "artifact", "key": "sha256", "value": "invalid"},
+  {"name": "reserved metadata", "field": "artifact", "key": "path", "value": ".eliza-release/manifest.json"},
+  {"name": "escape path", "field": "artifact", "key": "path", "value": "../escape"},
+  {"name": "duplicate path", "field": "duplicate", "value": "weights/part.safetensors"},
+  {"name": "path collision", "field": "duplicate", "value": "weights"},
+  {"name": "moving tag", "field": "dependency", "key": "revision", "value": "v1.2.3"},
+  {"name": "floating branch", "field": "dependency", "key": "revision", "value": "main"},
+  {"name": "unknown provider", "field": "dependency", "key": "provider", "value": "other"},
+  {"name": "invalid lineage", "field": "root", "key": "lineage", "value": {"base_model": 1}},
+  {"name": "unpinned catalog dependency", "field": "root", "key": "dependencies", "value": [{"kind": "model_release", "release_id": "base-release"}]},
+  {"name": "missing dependency revision", "field": "root", "key": "dependencies", "value": [{"kind": "external_model", "provider": "huggingface", "id": "org/base"}]}
+]
