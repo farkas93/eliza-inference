@@ -68,6 +68,33 @@ class RuntimeProbeTest(unittest.TestCase):
             self.assertEqual(merged[service.name].health, "ok")
             self.assertEqual(merged[service.name].live_model, "eliza-medium")
 
+    def test_connection_reset_during_load_is_treated_as_unavailable(self) -> None:
+        import http.client
+
+        for exc in (
+            ConnectionResetError(104, "Connection reset by peer"),
+            http.client.RemoteDisconnected("Connection closed by server."),
+            http.client.BadStatusLine("garbage"),
+        ):
+            with self.subTest(exc=type(exc).__name__), tempfile.TemporaryDirectory() as temporary_dir:
+                probe = RuntimeProbe(pathlib.Path(temporary_dir))
+                service = Service(
+                    name="eliza-medium",
+                    enabled=True,
+                    profile_id="medium/test",
+                    health_url="http://127.0.0.1:8001/v1/models",
+                    base_url="http://127.0.0.1:8001/v1",
+                )
+                with (
+                    patch("core.runtime_probe.urlopen", side_effect=exc),
+                    patch.object(probe, "_tmux_running", return_value=True),
+                ):
+                    merged = probe.merge_live_state({service.name: service}, {})[service.name]
+
+                self.assertEqual(merged.status, "running")
+                self.assertEqual(merged.health, "-")
+                self.assertEqual(merged.live_model, "unavailable")
+
 
 if __name__ == "__main__":
     unittest.main()

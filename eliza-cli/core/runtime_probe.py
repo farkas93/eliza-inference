@@ -5,9 +5,9 @@ import os
 import pathlib
 import shutil
 import subprocess
+import http.client
 from dataclasses import replace
 from typing import Dict
-from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from .models import Profile, Service
@@ -113,7 +113,7 @@ class RuntimeProbe:
         try:
             with urlopen(request, timeout=1.5) as response:
                 return 200 <= response.status < 300
-        except (URLError, TimeoutError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             return False
 
     def _probe_model_endpoint(self, models_url: str) -> tuple[bool, str]:
@@ -123,7 +123,7 @@ class RuntimeProbe:
                 if not 200 <= response.status < 300:
                     return False, "unavailable"
                 body = response.read().decode("utf-8", errors="replace")
-        except (URLError, TimeoutError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             return False, "unavailable"
 
         try:
