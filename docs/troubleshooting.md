@@ -27,7 +27,7 @@ Run:
 ./scripts/setup llamacpp
 ```
 
-The installer clones or updates llama.cpp under `~/src/llama.cpp`, installs common apt build prerequisites when possible, and builds CUDA-enabled `llama-server`, `llama-cli`, and `llama-mtmd-cli`.
+The installer clones or updates llama.cpp under `~/src/llama.cpp`, installs common apt build prerequisites when possible, and builds CUDA-enabled `llama-server`, `llama-cli`, `llama-mtmd-cli`, and `llama-quantize`.
 
 If CMake configuration fails, confirm CUDA/toolkit visibility:
 
@@ -49,6 +49,22 @@ If the build cache is stale, rebuild from a clean build directory:
 ```
 
 After a successful build, add the printed `LLAMA_SERVER_BIN` line to `.env` if `llama-server` is not on `PATH`.
+
+## GGUF Export Job Cannot Read The llama.cpp Checkout
+
+Conversion and quantization run as the Slurm job account, not as the control daemon user. A `PermissionError` naming a checkout path such as `/home/<you>/src/llama.cpp` means `eliza-slurm` cannot traverse it. `./scripts/doctor` reports the blocked path and mode:
+
+```bash
+./scripts/doctor
+```
+
+Move the export runtime into a group-accessible checkout and rebuild there:
+
+```bash
+./scripts/setup llamacpp --shared
+```
+
+That records the new `LLAMA_CPP_DIR` in `.env`. Restart the control daemon so the `/slurm` advertisement picks it up, then start a new export; the failed run produced no model.
 
 ## vLLM Missing Or Broken
 

@@ -31,6 +31,12 @@ The inference `.env` must provide `MODELS_BUCKET` (defaults to `eliza-models`),
 through `STORAGE_ACCOUNT`/`STORAGE_KEY` or their `_FILE` counterparts. Credentials
 are never written into profiles or catalog records.
 
+Conversion and quantization happen inside the Slurm allocation using the advertised
+llama.cpp checkout, so that checkout must be group-accessible and contain
+`build/bin/llama-quantize`. `./scripts/setup llamacpp --shared` builds it under
+`$ELIZA_SHARED_DIR/llama.cpp` and records the path; `./scripts/doctor` and the
+`/slurm` advertisement report whether the job account can use it.
+
 The current generated profile contract supports text-only llama.cpp `Q4_K_M`,
 `Q5_K_M`, `Q8_0`, and `F16` releases for Qwen3.5-0.8B, Qwen3.5-9B, and Gemma 4
 E4B. Other architectures or quantizations are rejected rather than silently

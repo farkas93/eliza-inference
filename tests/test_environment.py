@@ -111,8 +111,40 @@ class TransitionTests(unittest.TestCase):
         with patch.dict(os.environ, {"HOME": str(self.root)}, clear=False):
             advertised = EnvironmentManager.model_export_advertisement()
         self.assertEqual(advertised["llama_cpp_dir"], str((self.root / "src/llama.cpp").resolve()))
+        self.assertEqual(advertised["llama_cpp_build_dir"], str((self.root / "src/llama.cpp/build").resolve()))
         self.assertIsNone(advertised["llama_cpp_revision"])
         self.assertFalse(advertised["llama_cpp_converter_available"])
+        self.assertFalse(advertised["llama_cpp_worker_ready"])
+
+    def test_advertisement_judges_export_access_as_the_job_account(self):
+        llama = self.root / "llama.cpp"
+        (llama / "build" / "bin").mkdir(parents=True)
+        (llama / "gguf-py" / "gguf" / "scripts").mkdir(parents=True)
+        (llama / "convert_hf_to_gguf.py").write_text("# converter")
+        (llama / "gguf-py" / "gguf" / "scripts" / "gguf_dump.py").write_text("# dump")
+        quantizer = llama / "build" / "bin" / "llama-quantize"
+        quantizer.write_text("#!/bin/sh\n")
+        quantizer.chmod(0o640)
+        job_user = os.environ["USER"]
+        with patch.dict(os.environ, {"LLAMA_CPP_DIR": str(llama)}, clear=False):
+            unusable = EnvironmentManager.model_export_advertisement(job_user)
+            quantizer.chmod(0o755)
+            usable = EnvironmentManager.model_export_advertisement(job_user)
+        self.assertFalse(unusable["llama_cpp_worker_ready"])
+        self.assertIn("llama-quantize", " ".join(unusable["llama_cpp_worker"]["blockers"]))
+        self.assertTrue(usable["llama_cpp_worker_ready"], usable["llama_cpp_worker"])
+        self.assertEqual(usable["llama_cpp_worker"]["user"], job_user)
+
+    def test_advertisement_rejects_a_build_directory_the_exporter_ignores(self):
+        llama = self.root / "llama.cpp"
+        llama.mkdir()
+        with patch.dict(os.environ, {"LLAMA_CPP_DIR": str(llama),
+                                     "LLAMA_CPP_BUILD_DIR": str(self.root / "build")}, clear=False):
+            advertised = EnvironmentManager.model_export_advertisement(os.environ["USER"])
+        self.assertEqual(advertised["llama_cpp_build_dir"], str((self.root / "build").resolve()))
+        self.assertFalse(advertised["llama_cpp_worker_ready"])
+        self.assertIn("LLAMA_CPP_BUILD_DIR", " ".join(advertised["llama_cpp_worker"]["blockers"]))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)

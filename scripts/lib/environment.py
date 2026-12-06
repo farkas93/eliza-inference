@@ -18,8 +18,10 @@ from urllib.request import urlopen
 
 if __package__:
     from .runtime_state import save_state
+    from .slurm_access import export_runtime_access
 else:
     from runtime_state import save_state
+    from slurm_access import export_runtime_access
 
 SERVICES = ("stt", "tts", "eliza-small", "eliza-medium", "vocode-bridge", "voice-assistant")
 LOCK_FD_ENV = "ELIZA_ENVIRONMENT_LOCK_FD"
@@ -264,33 +266,48 @@ class EnvironmentManager:
                 ready = True
             except Exception as exc:
                 error = str(exc)
-        model_export = self.model_export_advertisement()
+        model_export = self.model_export_advertisement(host.get("job_user"))
         return {"version": 1, "rest_url": host["rest_url"], "api_versions": host["api_versions"],
                 "partitions": host["partitions"], "workspace": host["workspace"], "job_user": host["job_user"],
                 "mode": state["phase"], "ready": ready, "error": error,
                 "model_export": model_export}
 
     @staticmethod
-    def model_export_advertisement() -> dict:
-        """Expose non-secret export inputs from the inference host's one config source."""
+    def model_export_advertisement(job_user: str | None = None) -> dict:
+        """Expose non-secret export inputs from the inference host's one config source.
+
+        Availability is evaluated for the Slurm job account, not for the daemon,
+        because conversion and quantization happen on the worker.
+        """
         bucket = (os.environ.get("MODELS_BUCKET") or "").strip()
         prefix = (os.environ.get("MODELS_PREFIX") or "").strip("/")
         llama_dir = Path(os.environ.get("LLAMA_CPP_DIR") or
                          str(Path.home() / "src" / "llama.cpp")).expanduser()
+        build_dir = Path(os.environ.get("LLAMA_CPP_BUILD_DIR") or
+                         str(llama_dir / "build")).expanduser()
+        user = (job_user or os.environ.get("ELIZA_SLURM_USER") or "eliza-slurm").strip()
         result = {"models_bucket": bucket or None, "models_prefix": prefix,
-                  "llama_cpp_dir": str(llama_dir.resolve()), "llama_cpp_revision": None,
+                  "llama_cpp_dir": str(llama_dir.resolve()),
+                  "llama_cpp_build_dir": str(build_dir.resolve()),
+                  "llama_cpp_revision": None,
                   "llama_cpp_converter_available": False, "llama_cpp_quantizer_available": False}
-        if not llama_dir.is_dir():
-            return result
-        try:
-            revision = subprocess.run(["git", "-C", str(llama_dir), "rev-parse", "HEAD"],
-                                      capture_output=True, text=True, check=True, timeout=5).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            return result
-        result["llama_cpp_revision"] = revision if len(revision) == 40 else None
-        result["llama_cpp_converter_available"] = (llama_dir / "convert_hf_to_gguf.py").is_file()
-        quantizer = llama_dir / "build/bin/llama-quantize"
-        result["llama_cpp_quantizer_available"] = quantizer.is_file() and os.access(quantizer, os.X_OK)
+        access = export_runtime_access(llama_dir, user)
+        if llama_dir.is_dir():
+            try:
+                revision = subprocess.run(["git", "-C", str(llama_dir), "rev-parse", "HEAD"],
+                                          capture_output=True, text=True, check=True, timeout=5).stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                revision = ""
+            result["llama_cpp_revision"] = revision if len(revision) == 40 else None
+            result["llama_cpp_converter_available"] = (llama_dir / "convert_hf_to_gguf.py").is_file()
+            quantizer = llama_dir / "build/bin/llama-quantize"
+            result["llama_cpp_quantizer_available"] = quantizer.is_file() and os.access(quantizer, os.X_OK)
+        if build_dir != llama_dir / "build":
+            access["blockers"].append(
+                f"LLAMA_CPP_BUILD_DIR={build_dir} is ignored by the exporter, which uses {llama_dir / 'build'}")
+            access["ok"] = False
+        result["llama_cpp_worker"] = access
+        result["llama_cpp_worker_ready"] = bool(access["ok"])
         return result
 
     def enter_training(self, state: dict):

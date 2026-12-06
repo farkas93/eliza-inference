@@ -39,6 +39,12 @@ else
   echo "[skip] build dir not found: $BUILD_DIR"
 fi
 
+SHARED_ROOT="${ELIZA_SHARED_DIR:-/opt/eliza}"
+REINSTALL="./scripts/setup llamacpp"
+if [[ "$LLAMA_CPP_DIR" == "$SHARED_ROOT/llama.cpp" ]]; then
+  REINSTALL="$REINSTALL --shared"
+fi
+
 cat <<EOF
 
 llama.cpp reset complete.
@@ -47,5 +53,5 @@ Preserved source checkout:
 $LLAMA_CPP_DIR
 
 Reinstall with:
-  ./scripts/setup llamacpp
+  $REINSTALL
 EOF

@@ -51,8 +51,9 @@ Authenticated API:
 
 - `GET /slurm`: REST URL, validated API versions, partitions/GPU/CPU/memory/time
   limits, job workspace/account, current mode and readiness, plus non-secret
-  model-export settings (`MODELS_BUCKET`, `MODELS_PREFIX`, llama.cpp source path
-  and current Git revision) for the Jupyter exporter;
+  model-export settings (`MODELS_BUCKET`, `MODELS_PREFIX`, llama.cpp source and
+  build paths, current Git revision, converter/quantizer availability and the
+  job account's access verdict) for the Jupyter exporter;
 - `POST /slurm/token`: scoped scheduler credential for the configured non-root
   job account; `/training/token` remains a compatibility alias;
 - `POST /environment/training`: release inference and enable Slurm;
@@ -67,10 +68,17 @@ The generic job account is `eliza-slurm`, with a writable workspace at
 The exporter reads `MODELS_BUCKET` and `MODELS_PREFIX` from the inference host's
 `.env`, and discovers llama.cpp from `LLAMA_CPP_DIR` or the install default
 `~/src/llama.cpp`. It advertises the checkout's actual `git rev-parse HEAD`, not
-a manually copied revision. The source tree and its converter/quantizer must be
-readable/executable by the Slurm job account. The bucket must match the Dagster
-model-release sensor configuration. No storage credentials are included in the
-advertisement.
+a manually copied revision. The bucket must match the Dagster model-release sensor
+configuration. No storage credentials are included in the advertisement.
+
+Export availability is judged as the job account, not as the daemon user:
+`llama_cpp_worker` names the account and lists every path where it lacks read or
+execute access, including missing traverse bits on a parent directory, and
+`llama_cpp_worker_ready` is true only when the job account can run the converter
+and `build/bin/llama-quantize`. `./scripts/setup llamacpp --shared` puts that
+checkout under `$ELIZA_SHARED_DIR/llama.cpp` (default `/opt/eliza`) with the job
+group, and `./scripts/doctor` reports the same verdict. A checkout in a private
+home directory is never worker-readable.
 
 The generated control token is at `.runtime/control-token` (0600). Transfer it
 through your secret-management mechanism to Jupyter as `CONTROL_DAEMON_TOKEN_FILE`.

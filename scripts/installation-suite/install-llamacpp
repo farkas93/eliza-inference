@@ -11,10 +11,15 @@ source "$ROOT_DIR/scripts/lib/llamacpp-runtimes.sh"
 LLAMA_CPP_DIR="${LLAMA_CPP_DIR:-$HOME/src/llama.cpp}"
 LLAMA_CPP_REPO="${LLAMA_CPP_REPO:-https://github.com/ggml-org/llama.cpp}"
 BUILD_DIR="${LLAMA_CPP_BUILD_DIR:-$LLAMA_CPP_DIR/build}"
+SHARED_ROOT="${ELIZA_SHARED_DIR:-/opt/eliza}"
+SHARED_CHECKOUT="false"
 CLEAN_BUILD="false"
 UPDATE_SOURCE="true"
 QWEN_MTP="false"
 QWEN4_MTP="false"
+# The GGUF exporter converts and quantizes on a Slurm worker, so every runtime
+# checkout must provide all four binaries at the path it advertises.
+REQUIRED_BINARIES=(llama-server llama-cli llama-mtmd-cli llama-quantize)
 # Legacy Unsloth shared heads require the pre-upstream MTP implementation.
 MTP_REVISION="$LLAMA_LEGACY_MTP_REVISION"
 QWEN4_MTP_REVISION="$LLAMA_QWEN4_MTP_REVISION"
@@ -48,11 +53,18 @@ while [[ $# -gt 0 ]]; do
       BUILD_DIR="${LLAMA_CPP_BUILD_DIR:-$LLAMA_CPP_DIR/build}"
       shift 2
       ;;
+    --shared)
+      SHARED_CHECKOUT="true"
+      LLAMA_CPP_DIR="$SHARED_ROOT/llama.cpp"
+      BUILD_DIR="${LLAMA_CPP_BUILD_DIR:-$LLAMA_CPP_DIR/build}"
+      shift
+      ;;
     -h|--help)
       cat <<USAGE
-Usage: ./scripts/setup llamacpp [--qwen-mtp|--qwen4-mtp] [--clean] [--no-update] [--dir <path>]
+Usage: ./scripts/setup llamacpp [--qwen-mtp|--qwen4-mtp] [--clean] [--no-update] [--dir <path>] [--shared]
 
-Builds llama.cpp with CUDA and curl support.
+Builds llama.cpp with CUDA and curl support, including the llama-quantize
+converter runtime that Slurm model-export jobs need.
 
 Options:
   --qwen-mtp Build the pinned Qwen3.8 Unsloth shared-MTP runtime in a separate checkout.
@@ -60,6 +72,9 @@ Options:
   --clean      Remove the build directory before configuring.
   --no-update  Do not git pull an existing clean llama.cpp checkout.
   --dir PATH   Source checkout path. Default: ~/src/llama.cpp
+  --shared     Use the group-accessible checkout at \$ELIZA_SHARED_DIR/llama.cpp
+               (default \$ELIZA_SHARED_DIR: /opt/eliza) so the Slurm job account can
+               convert and quantize, and record it as LLAMA_CPP_DIR in .env.
 USAGE
       exit 0
       ;;
@@ -72,6 +87,11 @@ done
 
 if [[ "$QWEN_MTP" == "true" && "$QWEN4_MTP" == "true" ]]; then
   echo "Select only one MTP runtime: --qwen-mtp or --qwen4-mtp" >&2
+  exit 2
+fi
+
+if [[ "$SHARED_CHECKOUT" == "true" && ( "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ) ]]; then
+  echo "--shared only applies to the standard export runtime, not to a pinned MTP checkout" >&2
   exit 2
 fi
 
@@ -215,7 +235,7 @@ configure_and_build() {
   cmake --build "$BUILD_DIR" \
     --config Release \
     -j \
-    --target llama-server llama-cli llama-mtmd-cli
+    --target "${REQUIRED_BINARIES[@]}"
 }
 
 pin_mtp_source() {
@@ -238,7 +258,7 @@ pin_mtp_source() {
 
 verify_binaries() {
   local binary
-  for binary in llama-server llama-cli llama-mtmd-cli; do
+  for binary in "${REQUIRED_BINARIES[@]}"; do
     if [[ ! -x "$BUILD_DIR/bin/$binary" ]]; then
       echo "Expected binary was not built: $BUILD_DIR/bin/$binary" >&2
       exit 1
@@ -250,17 +270,160 @@ verify_binaries() {
   print_binary_version "$BUILD_DIR/bin/llama-server"
 }
 
+missing_required_binaries() {
+  local binary
+  for binary in "${REQUIRED_BINARIES[@]}"; do
+    if [[ ! -x "$BUILD_DIR/bin/$binary" ]]; then
+      printf '%s\n' "$BUILD_DIR/bin/$binary"
+    fi
+  done
+  return 0
+}
+
+job_account() {
+  printf '%s\n' "${ELIZA_SLURM_USER:-eliza-slurm}"
+}
+
+job_group_for() {
+  local group
+  group="$(id -gn "$(job_account)" 2>/dev/null || true)"
+  if [[ -z "$group" ]]; then
+    echo "Unknown Slurm job account: $(job_account)" >&2
+    return 1
+  fi
+  printf '%s\n' "$group"
+}
+
+access_check_python() {
+  if [[ -n "${BASE_VENV:-}" && -x "${BASE_VENV:-}/bin/python" ]]; then
+    printf '%s\n' "$BASE_VENV/bin/python"
+  else
+    command -v python3
+  fi
+}
+
+prepare_shared_root() {
+  local parent group user
+  parent="$(dirname "$LLAMA_CPP_DIR")"
+  user="$(id -un)"
+  group="$(job_group_for)"
+  if [[ ! -d "$parent" ]]; then
+    if ! mkdir -p "$parent" 2>/dev/null; then
+      echo "$parent does not exist and cannot be created by $user." >&2
+      echo "  sudo install -d -o $user -g $group -m 2750 $parent" >&2
+      exit 1
+    fi
+  fi
+  if [[ ! -w "$parent" ]]; then
+    echo "$parent is not writable by $user." >&2
+    echo "  sudo chown $user:$group $parent && sudo chmod 2750 $parent" >&2
+    exit 1
+  fi
+  chgrp "$group" "$parent" 2>/dev/null || echo "[warn] Set it manually: sudo chgrp $group $parent"
+  chmod g+s "$parent" 2>/dev/null || echo "[warn] Set it manually: sudo chmod g+s $parent"
+  echo "[ok] shared runtime root $parent (group $group)"
+}
+
+prepare_shared_checkout() {
+  local group
+  group="$(job_group_for)"
+  if ! chgrp "$group" "$LLAMA_CPP_DIR" 2>/dev/null; then
+    echo "$LLAMA_CPP_DIR cannot be given to group $group." >&2
+    echo "  sudo chgrp -R $group $LLAMA_CPP_DIR && sudo chmod g+s $LLAMA_CPP_DIR" >&2
+    exit 1
+  fi
+  chmod g+s "$LLAMA_CPP_DIR" 2>/dev/null || echo "[warn] Set it manually: sudo chmod g+s $LLAMA_CPP_DIR"
+  echo "[ok] checkout $LLAMA_CPP_DIR belongs to group $group"
+}
+
+record_shared_checkout() {
+  local file="$ROOT_DIR/.env" tmp
+  if [[ -f "$file" ]]; then
+    tmp="$(mktemp "${file}.XXXXXX")"
+    if grep -qE "^[[:space:]]*(export[[:space:]]+)?LLAMA_CPP_DIR=" "$file"; then
+      sed -E "s|^[[:space:]]*(export[[:space:]]+)?LLAMA_CPP_DIR=.*|LLAMA_CPP_DIR=\"$LLAMA_CPP_DIR\"|" "$file" > "$tmp"
+    else
+      cat "$file" > "$tmp"
+      printf 'LLAMA_CPP_DIR="%s"\n' "$LLAMA_CPP_DIR" >> "$tmp"
+    fi
+    chmod 600 "$tmp"
+    mv "$tmp" "$file"
+  else
+    printf 'LLAMA_CPP_DIR="%s"\n' "$LLAMA_CPP_DIR" > "$file"
+    chmod 600 "$file"
+  fi
+  echo "Recorded LLAMA_CPP_DIR=\"$LLAMA_CPP_DIR\" in $file"
+  if [[ -n "${LLAMA_SERVER_BIN:-}" && "${LLAMA_SERVER_BIN:-}" != "$BUILD_DIR/bin/llama-server" ]]; then
+    echo "[warn] LLAMA_SERVER_BIN still points to $LLAMA_SERVER_BIN; serve from the shared build by updating it to $BUILD_DIR/bin/llama-server."
+  fi
+  echo "Restart the control daemon so the advertisement picks up the shared checkout."
+}
+
+verify_export_access() {
+  local user python_bin output group
+  user="$(job_account)"
+  if [[ "$BUILD_DIR" != "$LLAMA_CPP_DIR/build" ]]; then
+    echo "[warn] The GGUF exporter looks for $LLAMA_CPP_DIR/build/bin/llama-quantize; LLAMA_CPP_BUILD_DIR currently overrides that." >&2
+  fi
+  if ! id -u "$user" >/dev/null 2>&1; then
+    echo "[info] No Slurm job account '$user' on this host; export access was not verified."
+    return 0
+  fi
+  if ! python_bin="$(access_check_python)" || [[ -z "$python_bin" ]]; then
+    echo "[warn] python3 is unavailable; export access was not verified." >&2
+    return 0
+  fi
+  if output="$("$python_bin" "$ROOT_DIR/scripts/lib/slurm_access.py" --llama-dir "$LLAMA_CPP_DIR" --user "$user" 2>&1)"; then
+    echo "$output"
+    return 0
+  fi
+  echo "[blocked] Model export needs $user to read the converter and execute $LLAMA_CPP_DIR/build/bin/llama-quantize." >&2
+  printf '%s\n' "$output" >&2
+  if [[ "$SHARED_CHECKOUT" == "true" ]]; then
+    group="$(job_group_for)" || group="$user"
+    echo "Repair the shared checkout's group ownership:" >&2
+    echo "  sudo chgrp -R $group $LLAMA_CPP_DIR && sudo chmod -R g+rX $LLAMA_CPP_DIR" >&2
+  else
+    echo "Use a group-accessible checkout: ./scripts/setup llamacpp --shared" >&2
+  fi
+  if [[ "$SHARED_CHECKOUT" == "true" || -n "${MODELS_BUCKET:-}" ]]; then
+    exit 1
+  fi
+  echo "[warn] Export jobs will fail with a permission error until this is fixed." >&2
+  return 0
+}
+
 existing="$(existing_llama_server || true)"
 if [[ "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ]]; then
   existing=""
   UPDATE_SOURCE="false"
 fi
-if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
-  echo "llama-server already available: $existing"
-  print_binary_version "$existing"
-  echo
-  echo "To force a source build anyway, set LLAMA_SERVER_BIN=\"$BUILD_DIR/bin/llama-server\" or remove the existing binary from PATH."
+if [[ "$SHARED_CHECKOUT" == "true" ]]; then
+  prepare_shared_root
+fi
+
+missing_binaries="$(missing_required_binaries)"
+if [[ -z "$missing_binaries" && "$QWEN_MTP" != "true" && "$QWEN4_MTP" != "true" ]]; then
+  echo "All required binaries are already present in $BUILD_DIR/bin."
+  if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
+    echo "[warn] llama-server on this host is a different build: $existing"
+    echo "       Serving keeps using it until LLAMA_SERVER_BIN=\"$BUILD_DIR/bin/llama-server\"."
+  fi
+  if [[ "$SHARED_CHECKOUT" == "true" ]]; then
+    prepare_shared_checkout
+    record_shared_checkout
+  fi
+  verify_export_access
   exit 0
+fi
+
+if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
+  echo "[warn] llama-server is already available elsewhere: $existing"
+  print_binary_version "$existing"
+  echo "       $BUILD_DIR/bin is incomplete, so building it anyway:"
+  while IFS= read -r binary; do
+    printf '         %s\n' "$binary"
+  done <<< "$missing_binaries"
 fi
 
 install_prereqs
@@ -270,6 +433,9 @@ if [[ "$QWEN_MTP" == "true" ]]; then
   pin_mtp_source "$MTP_REVISION"
 elif [[ "$QWEN4_MTP" == "true" ]]; then
   pin_mtp_source "$QWEN4_MTP_REVISION"
+fi
+if [[ "$SHARED_CHECKOUT" == "true" ]]; then
+  prepare_shared_checkout
 fi
 configure_and_build
 verify_binaries
@@ -295,6 +461,10 @@ if [[ "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ]]; then
   fi
   exit 0
 fi
+if [[ "$SHARED_CHECKOUT" == "true" ]]; then
+  record_shared_checkout
+fi
+verify_export_access
 
 cat <<EOF
 
@@ -308,4 +478,7 @@ $LLAMA_CPP_DIR
 
 Build directory:
 $BUILD_DIR
+
+GGUF export runtime used by Slurm jobs:
+$BUILD_DIR/bin/llama-quantize
 EOF

@@ -87,7 +87,7 @@ Runtime-heavy services use isolated environments so installers cannot prune or b
 
 If `uv` is installed but not visible in the current shell, open a new shell or add `~/.local/bin` to `PATH` and rerun the command.
 
-`install-llamacpp` builds a recent CUDA-enabled llama.cpp checkout under `~/src/llama.cpp` when `llama-server` is not already available. It installs apt build prerequisites when `sudo` is available, configures CMake with `GGML_CUDA=ON` and `LLAMA_CURL=ON`, and builds `llama-server`, `llama-cli`, and `llama-mtmd-cli`.
+`install-llamacpp` builds a recent CUDA-enabled llama.cpp checkout under `~/src/llama.cpp`. It installs apt build prerequisites when `sudo` is available, configures CMake with `GGML_CUDA=ON` and `LLAMA_CURL=ON`, and builds `llama-server`, `llama-cli`, `llama-mtmd-cli`, and `llama-quantize`. A `llama-server` elsewhere on the host never skips the build: if the selected build directory is incomplete, the installer warns about the other binary and builds the missing targets anyway.
 
 Useful options:
 
@@ -95,7 +95,10 @@ Useful options:
 ./scripts/setup llamacpp --clean
 ./scripts/setup llamacpp --no-update
 ./scripts/setup llamacpp --dir ~/src/llama.cpp
+./scripts/setup llamacpp --shared
 ```
+
+`--shared` uses the group-accessible checkout at `$ELIZA_SHARED_DIR/llama.cpp` (default `/opt/eliza`), gives it to the Slurm job group, records `LLAMA_CPP_DIR` in `.env`, and verifies that the job account can convert and quantize. Use it on hosts that run GGUF model-export jobs: a checkout inside a private home directory is unreadable by the `eliza-slurm` worker.
 
 If the build succeeds and `llama-server` is not on `PATH`, add the printed `LLAMA_SERVER_BIN` line to `.env`.
 
