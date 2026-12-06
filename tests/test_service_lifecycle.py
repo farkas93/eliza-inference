@@ -146,7 +146,14 @@ class ServiceLifecycleTest(unittest.TestCase):
         self.env["FAKE_DOCKER_ARGS"] = str(self.temp_path / "docker-args")
         self.env["FLASH_CONTAINER"] = "old-flash-container"
         self.env["SERVICE_SUPERVISOR_DIR"] = str(self.temp_path / "runtime")
-        old = "medium/qwen3.8-flash-next-flash-docker-500k"
+        old_profile = ROOT_DIR / "configs/profiles/medium/qwen38-flash-switch-test-tmp.env"
+        old_profile.write_text(
+            (ROOT_DIR / "configs/deprecated/medium/qwen3.8-flash-next-flash-docker-500k.env")
+            .read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        self.addCleanup(old_profile.unlink, missing_ok=True)
+        old = "medium/qwen38-flash-switch-test-tmp"
         new = "medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k"
         first = subprocess.run([str(START), "eliza-medium", "--profile", old],
                                cwd=ROOT_DIR, env=self.env, capture_output=True, text=True)

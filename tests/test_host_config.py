@@ -39,7 +39,7 @@ class HostConfigTest(unittest.TestCase):
         text = (HOSTS_DIR / "spark.env").read_text()
         self.assertIn('ELIZA_HOST_CLASS="spark-128gb"', text)
         self.assertIn(
-            'DEFAULT_PROFILE_eliza_medium="medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k"',
+            'DEFAULT_PROFILE_eliza_medium="medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k"',
             text,
         )
         self.assertIn('ELIZA_STACK_CONFIG="configs/eliza-stack.toml"', text)
@@ -49,7 +49,7 @@ class HostConfigTest(unittest.TestCase):
         self.assertIn('ELIZA_HOST_CLASS="desktop-24gb"', text)
         self.assertIn('ELIZA_STACK_CONFIG="configs/eliza-stack.desktop.toml"', text)
         self.assertIn(
-            'DEFAULT_PROFILE_eliza_medium="medium/qwen3.8-27b-ud-iq4-xs-24gb-192k"',
+            'DEFAULT_PROFILE_eliza_medium="medium/qwen4-35b-a3b-ud-iq4-xs-24gb-128k"',
             text,
         )
 
@@ -59,7 +59,7 @@ class HostConfigTest(unittest.TestCase):
             'parse_service_profile eliza-medium >/dev/null; printf "%s" "$PROFILE"',
             {"ELIZA_HOST": "desktop"},
         )
-        self.assertEqual(out.strip(), "medium/qwen3.8-27b-ud-iq4-xs-24gb-192k")
+        self.assertEqual(out.strip(), "medium/qwen4-35b-a3b-ud-iq4-xs-24gb-128k")
 
     def test_builtin_defaults_survive_without_a_host_match(self) -> None:
         out = run_bash(
@@ -67,7 +67,7 @@ class HostConfigTest(unittest.TestCase):
             'parse_service_profile eliza-medium >/dev/null; printf "%s" "$PROFILE"',
             {"ELIZA_HOST": "no-such-host"},
         )
-        self.assertEqual(out.strip(), "medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k")
+        self.assertEqual(out.strip(), "medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k")
 
     def test_stack_config_follows_the_host_file(self) -> None:
         out = run_bash(
@@ -92,10 +92,10 @@ class HostConfigTest(unittest.TestCase):
             'parse_service_profile eliza-medium >/dev/null; printf "%s" "$PROFILE"',
             {
                 "ELIZA_HOST": "desktop",
-                "DEFAULT_PROFILE_eliza_medium": "medium/qwen3.8-27b-ud-iq4-xs-24gb-4x32k",
+                "DEFAULT_PROFILE_eliza_medium": "medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k",
             },
         )
-        self.assertEqual(out.strip(), "medium/qwen3.8-27b-ud-iq4-xs-24gb-4x32k")
+        self.assertEqual(out.strip(), "medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k")
 
     def test_detection_matches_hostname_and_refuses_ambiguity(self) -> None:
         module = load_host_detect()

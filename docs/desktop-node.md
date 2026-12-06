@@ -88,18 +88,14 @@ The Qwen3.8-27B 24 GiB profiles use the same UD IQ4_XS checkpoint, `--flash-attn
 
 | profile | slots | context per slot | KV caches | use |
 | --- | --- | --- | --- | --- |
-| `…24gb-192k` | 1 | 196 608 | q8_0/q8_0 | node default, one deep session |
-| `…24gb-160k` | 1 | 163 840 | q8_0/q8_0 | fallback with wider VRAM margin |
+| `…24gb-192k` | 1 | 196 608 | q8_0/q8_0 | dense fallback, one deep session |
 | `…24gb-256k-vq4` | 1 | 262 144 | q8_0/q4_0 | full window, quality unverified |
-| `…24gb-2x96k` | 2 | 98 304 | q8_0/q8_0 | two concurrent coding agents |
-| `…24gb-4x32k` | 4 | 32 768 | q8_0/q8_0 | subagent fan-out |
-| `…24gb-16k-turbo` | 4 | 16 384 | q8_0/q8_0 | lowest latency, four slots |
 
-Short aliases: `medium/qwen38-desktop`, `-160k`, `-256k`, `-2x96k`, `-4x32k`,
-`-16k`. Switch shape without editing the stack file:
+Short aliases: `medium/qwen38-desktop`, `-256k`. Switch shape without
+editing the stack file:
 
 ```bash
-./scripts/restart eliza-medium --profile medium/qwen38-desktop-2x96k
+./scripts/restart eliza-medium --profile medium/qwen38-desktop-256k
 ```
 
 An explicit `--parallel` divides `--ctx-size` across slots unless `--kv-unified`
@@ -137,9 +133,7 @@ The profiles share the same model files, projector, and embedded MTP settings:
 
 | profile suffix | context | K/V cache | `N_CPU_MOE` | alias |
 | --- | ---: | --- | --- | --- |
-| `24gb-96k` | 98 304 | q8_0/q8_0 | 1 | `medium/qwen4-desktop-96k` |
-| `24gb-128k` | 131 072 | q8_0/q8_0 | 2 | `medium/qwen4-desktop-128k` |
-| `24gb-192k` | 196 608 | q8_0/q4_0 | 4 | `medium/qwen4-desktop-192k` |
+| `24gb-128k` | 131 072 | q8_0/q8_0 | 2 | `medium/qwen4-desktop-128k` (service default) |
 | `24gb-256k` | 262 144 | q8_0/q4_0 | 6 | `medium/qwen4-desktop` |
 
 The q4_0 V cache reduces memory use at a potential quality cost.
@@ -174,8 +168,9 @@ curl -s localhost:8001/props | jq '{n_ctx: .default_generation_settings.n_ctx, s
 ```
 
 `/props` reports what the server actually allocated. Watch `nvidia-smi` during
-loading and image requests, then try `medium/qwen4-desktop-192k`. If a load
-fails with a CUDA OOM, stop the service, raise `N_CPU_MOE` by 2, then retry.
+loading and image requests. `medium/qwen4-desktop-128k` is the service
+default. If a load fails with a CUDA OOM, stop the service, raise
+`N_CPU_MOE` by 2, then retry.
 
 ## Clients
 

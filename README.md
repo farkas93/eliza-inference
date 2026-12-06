@@ -120,7 +120,7 @@ Voice profiles include llama.cpp and vLLM variants so Gemma backends can be comp
 ./scripts/start eliza-small
 
 # Explicit profile selection
-./scripts/start eliza-medium --profile medium/qwen3.6-35b-a3b-q4-llamacpp-256k
+./scripts/start eliza-medium --profile medium/qwen3.8-27b-ud-q4-k-xl-llamacpp-256k
 ./scripts/start eliza-small --profile small/gemma4-e4b-q4-llamacpp-128k
 
 # Status, logs, stop

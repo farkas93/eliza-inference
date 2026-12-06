@@ -162,12 +162,11 @@ For the full voice pipeline, `voice/assistant-local` now expects `whisper-small`
 Try profiles in this order:
 
 ```text
+medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k
+medium/qwen4-35b-a3b-ud-iq4-xs-24gb-128k
 medium/qwen3.8-27b-ud-q4-k-xl-llamacpp-256k
-medium/qwen3.6-35b-a3b-q4-llamacpp-256k
 medium/qwen3.8-27b-fp8-sglang-256k
 medium/qwen3.6-27b-nvfp4-sglang-256k
-medium/qwen3.6-27b-nvfp4-vllm-256k
-medium/tinyllama-1_1b-vllm-2k
 ```
 
 Stop `eliza-small` before testing larger `eliza-medium` profiles.

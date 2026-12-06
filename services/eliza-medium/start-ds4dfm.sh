@@ -38,7 +38,7 @@ resolve_model_path() {
 MODEL_PATH="$(resolve_model_path)"
 if [[ ! -f "$MODEL_PATH" ]]; then
   echo "ds4dfm model not found: $MODEL_PATH" >&2
-  echo "Download it with ./scripts/download-models eliza-medium --profile medium/qwen3.8-flash-next-ds4dfm-262k" >&2
+  echo "See configs/deprecated/medium/qwen3.8-flash-next-ds4dfm-262k.env for the artifact layout (deprecated)" >&2
   exit 1
 fi
 
