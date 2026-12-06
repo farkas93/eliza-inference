@@ -54,6 +54,10 @@ def package_identity(manifest):
     dataset_sha = lineage.get("dataset_manifest_sha256")
     if dataset_sha is not None and (not isinstance(dataset_sha, str) or not re.fullmatch(r"[a-f0-9]{64}", dataset_sha)):
         raise ValueError("Invalid dataset manifest SHA-256")
+    dataset_release = lineage.get("dataset_release_id")
+    if dataset_release is not None and (not isinstance(dataset_release, str)
+                                        or not re.fullmatch(r"[a-f0-9]{64}", dataset_release)):
+        raise ValueError("Invalid dataset release id")
     base = lineage.get("base_model")
     if base is not None and (not isinstance(base, dict) or any(
             base.get(field) is not None and not isinstance(base[field], str) for field in ("id", "revision", "provider"))):
