@@ -31,7 +31,7 @@ class DesktopProfileTest(unittest.TestCase):
             cls.stack = tomllib.load(handle)
 
     def test_ladder_exists(self) -> None:
-        self.assertEqual(len(self.profiles), 6)
+        self.assertEqual(len(self.profiles), 2)
 
     def test_ladder_profiles_fit_the_24gb_class(self) -> None:
         for path in self.profiles:
@@ -64,7 +64,7 @@ class DesktopProfileTest(unittest.TestCase):
     def test_desktop_stack_enables_only_eliza_medium(self) -> None:
         services = [service for service in self.stack["services"] if service.get("enabled", True)]
         self.assertEqual([service["name"] for service in services], ["eliza-medium"])
-        self.assertEqual(services[0]["profile"], "medium/qwen3.8-27b-ud-iq4-xs-24gb-192k")
+        self.assertEqual(services[0]["profile"], "medium/qwen4-35b-a3b-ud-iq4-xs-24gb-128k")
         self.assertIn(":8001/", services[0]["health_url"])
 
     def test_desktop_stack_model_entries_resolve(self) -> None:
@@ -102,7 +102,7 @@ class Qwen4DesktopProfileTest(unittest.TestCase):
     def test_qwen4_ladder_exists(self) -> None:
         self.assertEqual(
             {path.name for path in self.profiles},
-            {f"qwen4-35b-a3b-ud-iq4-xs-24gb-{context}.env" for context in ("96k", "128k", "192k", "256k")},
+            {f"qwen4-35b-a3b-ud-iq4-xs-24gb-{context}.env" for context in ("128k", "256k")},
         )
 
     def test_qwen4_profiles_fit_the_24gb_class(self) -> None:
@@ -130,8 +130,7 @@ class Qwen4DesktopProfileTest(unittest.TestCase):
                 self.assertGreaterEqual(int(values["N_CPU_MOE"]), 1)
 
     def test_qwen4_contexts_match_their_names(self) -> None:
-        expected = {"96k": (98304, "q8_0"), "128k": (131072, "q8_0"),
-                    "192k": (196608, "q4_0"), "256k": (262144, "q4_0")}
+        expected = {"128k": (131072, "q8_0"), "256k": (262144, "q4_0")}
         for path in self.profiles:
             with self.subTest(profile=path.name):
                 values = parse_env(path)
@@ -153,7 +152,7 @@ class Qwen4DesktopProfileTest(unittest.TestCase):
 
     def test_qwen4_model_aliases_are_unique_and_desktop_scoped(self) -> None:
         names = [parse_env(path)["MODEL_NAME"] for path in self.profiles]
-        self.assertEqual(set(names), {f"qwen4-35b-a3b-ud-iq4-xs-{context}" for context in ("96k", "128k", "192k", "256k")})
+        self.assertEqual(set(names), {f"qwen4-35b-a3b-ud-iq4-xs-{context}" for context in ("128k", "256k")})
 
 
 if __name__ == "__main__":

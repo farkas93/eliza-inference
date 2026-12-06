@@ -32,11 +32,11 @@ between profiles rather than absolute values.
 ./scripts/restart eliza-medium --profile medium/qwen3.8-27b-ud-q4-k-xl-llamacpp-256k
 ./scripts/run-benchmark memory-footprint eliza-medium --profile medium/qwen3.8-27b-ud-q4-k-xl-llamacpp-256k --context-tokens 131072
 
-./scripts/restart eliza-medium --profile medium/qwen3.6-27b-nvfp4-vllm-256k
-./scripts/run-benchmark memory-footprint eliza-medium --profile medium/qwen3.6-27b-nvfp4-vllm-256k --context-tokens 131072
+./scripts/restart eliza-medium --profile medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k
+./scripts/run-benchmark memory-footprint eliza-medium --profile medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k --context-tokens 131072
 
-./scripts/restart eliza-medium --profile medium/gemma4-26b-a4b-q4-llamacpp-256k
-./scripts/run-benchmark memory-footprint eliza-medium --profile medium/gemma4-26b-a4b-q4-llamacpp-256k --context-tokens 131072
+./scripts/restart eliza-medium --profile medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k
+./scripts/run-benchmark memory-footprint eliza-medium --profile medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k --context-tokens 131072
 ```
 
 Compare elapsed time, success/failure, and memory snapshots from `./scripts/run-benchmark memory-footprint ...`.

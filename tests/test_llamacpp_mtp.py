@@ -19,15 +19,15 @@ from core.model_manager import ModelManager
 
 
 class LlamaMTPTest(unittest.TestCase):
-    def test_medium_default_is_iq4_xs_mtp_with_iq3_fallback(self):
+    def test_flash_next_mtp_default_pair_survives_default_switch(self):
         stack = tomllib.loads((ROOT / "configs/eliza-stack.toml").read_text())
-        default_profile = "medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k"
+        default_profile = "medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k"
         self.assertEqual(
             next(service["profile"] for service in stack["services"] if service["name"] == "eliza-medium"),
             default_profile,
         )
         self.assertEqual(stack["models"]["eliza-medium"]["profile"], default_profile)
-        iq4_profile = (ROOT / "configs/profiles" / f"{default_profile}.env").read_text()
+        iq4_profile = (ROOT / "configs/profiles/medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k.env").read_text()
         iq3_profile = (ROOT / "configs/profiles/medium/qwen3.8-flash-next-ud-iq3-xxs-llamacpp-mtp-256k.env").read_text()
         self.assertIn('MODEL_FILE="UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf"', iq4_profile)
         self.assertIn('DRAFT_MODEL_FILE="MTP/mtp-Qwen3.8-Flash-Next-Q8_0.gguf"', iq4_profile)

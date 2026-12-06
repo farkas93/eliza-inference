@@ -478,19 +478,19 @@ class CompareLegacyNamesTest(unittest.TestCase):
 
     def test_canonical_profile_name_resolves_aliases(self) -> None:
         self.assertEqual(
-            benchmark_compare.canonical_profile_name("medium/qwen36-35b-a3b-llamacpp-200k-experimental"),
-            "medium/qwen3.6-35b-a3b-q4-llamacpp-256k",
+            benchmark_compare.canonical_profile_name("medium/qwen4-desktop"),
+            "medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k",
         )
 
     def test_scan_parses_double_prefixed_legacy_filenames(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             results_dir = pathlib.Path(temporary_dir)
-            (results_dir / "eliza-medium-eliza-medium-qwen36-35b-a3b-llamacpp-200k-experimental-stream-20260617-010609.json").write_text(
+            (results_dir / "eliza-medium-eliza-medium-qwen4-desktop-stream-20260617-010609.json").write_text(
                 json.dumps({"tokens_per_second_est": 10.0}), encoding="utf-8"
             )
             runs = benchmark_compare.scan_result_files(results_dir)
         self.assertEqual(len(runs), 1)
-        self.assertEqual(runs[0]["profile"], "medium/qwen3.6-35b-a3b-q4-llamacpp-256k")
+        self.assertEqual(runs[0]["profile"], "medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k")
         self.assertEqual(runs[0]["service"], "eliza-medium")
         self.assertEqual(runs[0]["type"], "token-generation")
 

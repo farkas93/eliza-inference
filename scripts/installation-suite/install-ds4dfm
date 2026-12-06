@@ -54,7 +54,8 @@ Options:
                  macOS Metal build). Default: auto-detected per platform.
 
 Model downloads are handled by:
-  ./scripts/download-models eliza-medium --profile medium/qwen3.8-flash-next-ds4dfm-262k
+  (the bundled qwen3.8-flash-next-ds4dfm profiles are deprecated and live
+  under configs/deprecated/medium/)
 USAGE
       exit 0
       ;;
@@ -233,7 +234,7 @@ report_ds4dfm_status() {
   fi
 
   if [[ "$problems" -gt 0 ]]; then
-    echo "$problems item(s) to fix before ./scripts/start eliza-medium --profile medium/qwen3.8-flash-next-ds4dfm-262k"
+    echo "$problems item(s) to fix before starting the ds4dfm backend (profile deprecated: configs/deprecated/medium/)"
     return 1
   fi
 
@@ -271,7 +272,6 @@ $DS4DFM_DIR
 Server:
 $DS4DFM_DIR/ds4-server${version:+ ($version)}
 
-Next steps (~173 GiB of weights):
-  ./scripts/download-models eliza-medium --profile medium/qwen3.8-flash-next-ds4dfm-262k
-  ./scripts/start eliza-medium --profile medium/qwen3.8-flash-next-ds4dfm-262k
+Next steps: the bundled ds4dfm profiles are deprecated (configs/deprecated/medium/).
+Re-add a current ds4dfm profile under configs/profiles/medium/ before use.
 EOF

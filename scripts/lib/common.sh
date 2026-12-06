@@ -164,7 +164,7 @@ usage_service_profile() {
 Usage: ./scripts/$command_name <service> [--profile <profile-name>]
 
 Examples:
-  ./scripts/$command_name eliza-medium --profile medium/qwen3.6-35b-a3b-q4-llamacpp-256k
+  ./scripts/$command_name eliza-medium --profile medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k
   ./scripts/$command_name eliza-small --profile small/gemma4-e2b-q4-llamacpp-8k
 USAGE
 }
@@ -242,7 +242,7 @@ parse_service_profile() {
         PROFILE="$host_default_profile"
       else
         case "$SERVICE" in
-          eliza-medium) PROFILE="medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k" ;;
+          eliza-medium) PROFILE="medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k" ;;
           eliza-small) PROFILE="small/gemma4-e4b-q4-llamacpp-128k" ;;
           stt) PROFILE="stt/faster-whisper-small-cpu" ;;
           tts) PROFILE="tts/piper-lessac" ;;

@@ -21,7 +21,7 @@ enabled = true
 
 [[services]]
 name = "eliza-medium"
-profile = "medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k"
+profile = "medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k"
 health_url = "http://127.0.0.1:8001/v1/models"
 enabled = true
 
@@ -41,19 +41,11 @@ purpose = "low-latency voice turns"
 
 [models.eliza-medium]
 service = "eliza-medium"
-profile = "medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k"
+profile = "medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k"
 public_name = "eliza-medium"
-actual_model = "unsloth/Qwen3.8-Flash-Next-GGUF"
+actual_model = "unsloth/Qwen4-35B-A3B-GGUF"
 base_url = "http://127.0.0.1:8001/v1"
-purpose = "larger reasoning and coding tasks (Qwen3.8 Flash Next, llama.cpp)"
-
-[models."qwen3.8-flash-next-ud-q4-k-xl-llamacpp"]
-service = "eliza-medium"
-profile = "medium/qwen3.8-flash-next-ud-q4-k-xl-llamacpp-256k"
-public_name = "qwen3.8-flash-next-ud-q4-k-xl"
-actual_model = "unsloth/Qwen3.8-Flash-Next-GGUF"
-base_url = "http://127.0.0.1:8001/v1"
-purpose = "dense/MoE 125B coding, UD Q4_K_XL quant (llama.cpp)"
+purpose = "larger reasoning and coding tasks (Qwen4 MoE, llama.cpp)"
 
 [models."qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp"]
 service = "eliza-medium"
@@ -70,30 +62,6 @@ public_name = "qwen3.8-flash-next-iq3"
 actual_model = "unsloth/Qwen3.8-Flash-Next-GGUF (UD-IQ3_XXS, MTP)"
 base_url = "http://127.0.0.1:8001/v1"
 purpose = "lower-memory IQ3_XXS alternative with Qwen4Exp MTP"
-
-[models.qwen3-coder-next-llamacpp]
-service = "eliza-medium"
-profile = "medium/qwen3-coder-next-ud-q4-k-m-llamacpp-256k"
-public_name = "qwen3-coder-next"
-actual_model = "qwen3-coder-next-ud-q4-k-m"
-base_url = "http://127.0.0.1:8001/v1"
-purpose = "agentic coding (80B MoE, 3B active, llama.cpp)"
-
-[models.qwen3-coder-next-sglang]
-service = "eliza-medium"
-profile = "medium/qwen3-coder-next-sglang-256k"
-public_name = "qwen3-coder-next"
-actual_model = "qwen3-coder-next"
-base_url = "http://127.0.0.1:8001/v1"
-purpose = "agentic coding (80B MoE, 3B active, sglang)"
-
-[models."qwen3.6-27b-nvfp4-vllm"]
-service = "eliza-medium"
-profile = "medium/qwen3.6-27b-nvfp4-vllm-256k"
-public_name = "qwen3.6-27b-nvfp4"
-actual_model = "unsloth/Qwen3.6-27B-NVFP4"
-base_url = "http://127.0.0.1:8001/v1"
-purpose = "dense 27B coding, NVFP4 quant (vLLM)"
 
 [models."qwen3.6-27b-nvfp4-sglang"]
 service = "eliza-medium"
@@ -119,42 +87,11 @@ actual_model = "qwen3.8-27b-ud-q4-k-xl"
 base_url = "http://127.0.0.1:8001/v1"
 purpose = "dense 27B coding, UD Q4_K_XL quant (llama.cpp)"
 
-[models."qwen3.5-122b-a10b-nvfp4-vllm"]
-service = "eliza-medium"
-profile = "medium/qwen3.5-122b-a10b-nvfp4-vllm-256k"
-public_name = "qwen3.5-122b-a10b-nvfp4"
-actual_model = "nvidia/Qwen3.5-122B-A10B-NVFP4"
-base_url = "http://127.0.0.1:8001/v1"
-purpose = "large 122B MoE coding, NVFP4 quant (vLLM)"
 
-[models."qwen3.5-122b-a10b-nvfp4-sglang"]
+[models."qwen4-35b-a3b-ud-iq4-xs-spark-256k"]
 service = "eliza-medium"
-profile = "medium/qwen3.5-122b-a10b-nvfp4-sglang-256k"
-public_name = "qwen3.5-122b-a10b-nvfp4"
-actual_model = "nvidia/Qwen3.5-122B-A10B-NVFP4"
+profile = "medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k"
+public_name = "qwen4-35b-a3b-ud-iq4-xs-256k"
+actual_model = "unsloth/Qwen4-35B-A3B-GGUF (UD-IQ4_XS)"
 base_url = "http://127.0.0.1:8001/v1"
-purpose = "large 122B MoE coding, NVFP4 quant (sglang — needs testing)"
-
-[models."qwen3.5-122b-a10b-mxfp4-llamacpp"]
-service = "eliza-medium"
-profile = "medium/qwen3.5-122b-a10b-mxfp4-moe-llamacpp-256k"
-public_name = "qwen3.5-122b-a10b-mxfp4"
-actual_model = "qwen3.5-122b-a10b-mxfp4-moe"
-base_url = "http://127.0.0.1:8001/v1"
-purpose = "large 122B MoE coding, MXFP4_MOE quant (llama.cpp)"
-
-[models."qwen3.5-122b-a10b-mxfp4-sglang"]
-service = "eliza-medium"
-profile = "medium/qwen3.5-122b-a10b-mxfp4-moe-sglang-256k"
-public_name = "qwen3.5-122b-a10b-mxfp4"
-actual_model = "unsloth/Qwen3.5-122B-A10B-GGUF"
-base_url = "http://127.0.0.1:8001/v1"
-purpose = "large 122B MoE coding, MXFP4 quant (sglang — loads unsloth repo)"
-
-[models."qwen3.5-122b-a10b-nvfp4-txn545-sglang"]
-service = "eliza-medium"
-profile = "medium/qwen3.5-122b-a10b-nvfp4-txn545-sglang-256k"
-public_name = "qwen3.5-122b-a10b-nvfp4"
-actual_model = "txn545/Qwen3.5-122B-A10B-NVFP4"
-base_url = "http://127.0.0.1:8001/v1"
-purpose = "large 122B MoE coding, NVFP4 quant (sglang, needs specific PR)"
+purpose = "spark default; Qwen4 MoE (35B total, 3B active), 256k context, vision, embedded MTP"

@@ -58,7 +58,8 @@ Options:
                  strix-halo). Default: auto-detected per platform.
 
 Model downloads are handled by the upstream helper, e.g.
-  ./scripts/download-models eliza-medium --profile medium/glm-5.3-flash-ds4-256k
+  (the bundled glm-5.3-flash-ds4 profiles are deprecated and live under
+  configs/deprecated/medium/)
 USAGE
       exit 0
       ;;
@@ -242,7 +243,7 @@ report_upstream_drift() {
     grep -q -- "glm53-q2" "$DS4_DIR/download_model.sh"; then
     echo "  GLM 5.3 Flash download target: available"
   else
-    echo "  GLM 5.3 Flash download target: missing (checkout too old for medium/glm-5.3-flash-ds4-256k)"
+    echo "  GLM 5.3 Flash download target: missing (glm-5.3-flash-ds4-256k profile is deprecated)"
   fi
 
   if [[ "$behind" -gt 0 ]]; then

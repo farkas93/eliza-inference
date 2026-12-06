@@ -272,7 +272,7 @@ report_flash_status() {
   fi
 
   if [[ "$problems" -gt 0 ]]; then
-    echo "$problems item(s) to fix before ./scripts/start eliza-medium --profile medium/qwen3.8-flash-next-flash-docker-500k"
+    echo "$problems item(s) to fix before starting the flash backend (profiles deprecated: configs/deprecated/medium/)"
     return 1
   fi
 
@@ -317,7 +317,6 @@ $FLASH_REPO
 Image:
 $FLASH_IMAGE
 
-Next steps (weights are ~124 GiB):
-  ./scripts/download-models eliza-medium --profile medium/qwen3.8-flash-next-flash-docker-500k
-  ./scripts/start eliza-medium --profile medium/qwen3.8-flash-next-flash-docker-500k
+Next steps: the bundled flash-docker profiles are deprecated (configs/deprecated/medium/).
+Re-add a current flash profile under configs/profiles/medium/ before use.
 EOF

@@ -1,39 +1,33 @@
 # Eliza Medium
 
-`eliza-medium` is the larger, more capable local model service intended for coding, reasoning, and longer-context tasks. It is model/runtime agnostic at the service boundary. The default profile is Qwen3.8 27B FP8 through SGLang with 256k context.
+`eliza-medium` is the larger, more capable local model service intended for coding, reasoning, and longer-context tasks. It is model/runtime agnostic at the service boundary. The default profile is
+Qwen4-35B-A3B UD-IQ4_XS through llama.cpp with 256k context on the Spark
+(128k on the desktop node).
 
 ## Profiles
 
 | Profile | Runtime | Context | Use |
 | --- | --- | ---: | --- |
-| `medium/openpangu-2_0-flash-q4-llamacpp-256k` | llama.cpp | `262144` | Alternative openPangu profile |
-| `medium/gemma4-26b-a4b-q4-llamacpp-256k` | llama.cpp | `262144` | Gemma 4 26B A4B long-context profile |
-| `medium/tinyllama-1_1b-vllm-2k` | vLLM | `2048` | vLLM runtime sanity profile |
-| `medium/qwen3.6-35b-a3b-q4-llamacpp-256k` | llama.cpp | `262144` | Default long-context profile |
-| `medium/qwen3.8-27b-fp8-sglang-256k` | sglang | `262144` | Default Qwen3.8 FP8 high-throughput profile |
-| `medium/qwen3.8-27b-ud-q4-k-xl-llamacpp-256k` | llama.cpp | `262144` | Qwen3.8 llama.cpp compatibility profile |
+| `medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k` | llama.cpp | `262144` | Spark default: Qwen4 MoE (35B total, 3B active), vision, embedded MTP |
+| `medium/qwen4-35b-a3b-ud-iq4-xs-24gb-128k` | llama.cpp | `131072` | Desktop 24 GiB default, vision, MTP, q8_0/q8_0 KV |
+| `medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k` | llama.cpp | `262144` | Desktop 24 GiB opt-in with expert offload, vision, MTP |
+| `medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k` | llama.cpp | `262144` | Qwen3.8-Flash-Next UD IQ4_XS + MTP (previous default) |
+| `medium/qwen3.8-flash-next-ud-iq3-xxs-llamacpp-mtp-256k` | llama.cpp | `262144` | Same runtime, lower-memory IQ3_XXS quant |
+| `medium/qwen3.8-flash-next-ud-q4-k-xl-llamacpp-mtp-256k` | llama.cpp | `262144` | Q4_K_XL MTP variant |
+| `medium/qwen3.8-flash-next-ud-q4-k-xl-llamacpp-mtp-128k` | llama.cpp | `131072` | Q4_K_XL MTP at 128k |
+| `medium/qwen3.8-27b-fp8-sglang-256k` | sglang | `262144` | Qwen3.8 FP8 high-throughput profile |
 | `medium/qwen3.6-27b-nvfp4-sglang-256k` | SGLang | `262144` | Qwen3.6 NVFP4 SGLang alternative |
-| `medium/qwen3.6-27b-nvfp4-vllm-256k` | vLLM | `262144` | Experimental Qwen3.6 vLLM profile |
-| `medium/qwen3-coder-next-sglang-256k` | SGLang | `262144` | Agentic coding profile |
-| `medium/qwen3-coder-next-ud-q4-k-m-llamacpp-256k` | llama.cpp | `262144` | Agentic coding llama.cpp fallback |
-| `medium/qwen4-35b-a3b-ud-iq4-xs-24gb-256k` | llama.cpp | `262144` | Qwen4 MoE (35B total, 3B active), vision, MTP, desktop 24 GiB |
-| `medium/qwen4-35b-a3b-ud-iq4-xs-24gb-192k` | llama.cpp | `196608` | Qwen4 desktop, vision, MTP, q8_0/q4_0 KV |
-| `medium/qwen4-35b-a3b-ud-iq4-xs-24gb-128k` | llama.cpp | `131072` | Qwen4 desktop, vision, MTP, q8_0/q8_0 KV |
-| `medium/qwen4-35b-a3b-ud-iq4-xs-24gb-96k` | llama.cpp | `98304` | Qwen4 MoE (35B total, 3B active), wider VRAM margin, desktop 24 GiB |
-| `medium/deepseek-v4-flash-ds4-128k` | ds4 | `131072` | Conservative DS4 profile |
-| `medium/deepseek-v4-flash-ds4-256k` | ds4 | `262144` | Alternative DS4 256K long-context profile |
-| `medium/glm-5.3-flash-ds4-256k` | ds4 | `262144` | GLM 5.3 Flash Q2, MTP + disk KV, dedicated GPU |
-| `medium/glm-5.3-flash-ds4-32k` | ds4 | `32768` | GLM 5.3 Flash Q2 for hosts sharing memory with other services |
-| `medium/qwen3.8-flash-next-flash-docker-500k` | flash | `500000` | Qwen3.8-Flash-Next on patched vLLM in Docker, hybrid + YaRN |
-| `medium/qwen3.8-flash-next-flash-docker-262k` | flash | `262144` | Same recipe at the native context, no YaRN |
-| `medium/qwen3.8-flash-next-flash-docker-1m` | flash | `1000000` | fp8 KV cache variant for maximum context |
-| `medium/qwen3.8-flash-next-ds4dfm-262k` | ds4dfm | `262144` | Native Rust-host DwarfStar, Q5 + BF16 SSD-PLE, MTP |
-| `medium/qwen3.8-flash-next-ds4dfm-524k` | ds4dfm | `524288` | Same artifact at the YaRN factor-2 context |
+| `medium/qwen3.8-27b-ud-q4-k-xl-llamacpp-256k` | llama.cpp | `262144` | Qwen3.8 27B llama.cpp compatibility profile |
+| `medium/qwen3.8-27b-ud-iq4-xs-24gb-192k` | llama.cpp | `196608` | Desktop 24 GiB dense fallback |
+| `medium/qwen3.8-27b-ud-iq4-xs-24gb-256k-vq4` | llama.cpp | `262144` | Desktop 24 GiB dense, full window, q4_0 V cache |
+
+Deprecated profiles live in `configs/deprecated/medium/` and are no longer
+resolvable by ID (git history keeps their contents).
 
 ## Start
 
 ```bash
-# Default profile (Qwen3.8 FP8 through SGLang)
+# Default profile (Qwen4 on llama.cpp)
 ./scripts/start eliza-medium
 ./scripts/smoke-test eliza-medium
 
@@ -45,15 +39,8 @@
 For llama.cpp alternatives, use an explicit profile:
 
 ```bash
-./scripts/start eliza-medium --profile medium/qwen3.6-35b-a3b-q4-llamacpp-256k
-./scripts/smoke-test eliza-medium --profile medium/qwen3.6-35b-a3b-q4-llamacpp-256k
-```
-
-openPangu alternative profile:
-
-```bash
-./scripts/restart eliza-medium --profile medium/openpangu-2_0-flash-q4-llamacpp-256k
-./scripts/smoke-test eliza-medium --profile medium/openpangu-2_0-flash-q4-llamacpp-256k
+./scripts/start eliza-medium --profile medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k
+./scripts/smoke-test eliza-medium --profile medium/qwen3.8-flash-next-ud-iq4-xs-llamacpp-mtp-256k
 ```
 
 Qwen3.8 runtime comparison (SGLang vs llama.cpp):
@@ -89,13 +76,9 @@ project. Build it from source and link the binaries:
 ds4 moves fast (tens of commits a week); re-run it before debugging a ds4
 profile.
 
-Download and start GLM 5.3 Flash (target `glm53-q2`, about 90 GiB):
-
-```bash
-./scripts/download-models eliza-medium --profile medium/glm-5.3-flash-ds4-256k
-./scripts/start eliza-medium --profile medium/glm-5.3-flash-ds4-256k
-./scripts/smoke-test eliza-medium
-```
+The bundled GLM/DeepSeek ds4 profiles are deprecated
+(`configs/deprecated/medium/`); re-add a current ds4 profile before use.
+The model downloads remain handled by the upstream helper.
 
 The model lands in `$DS4_DIR/gguf/`, and `start-ds4.sh` also finds it there
 when `MODEL_DIR` is unset. The served model alias is `glm-5.3-flash`
@@ -105,8 +88,8 @@ Context sizing on one DGX Spark: GLM 5.3 Flash mixes recurrent KDA layers with
 sparse DSA attention, so only 11 of its 46 layers keep per-token KV (512 dims,
 F16) — roughly 12 KiB per token. A 256k context costs about 3 GiB, so the
 90 GiB Q2 model plus KV plus runtime buffers fits inside the 128 GB unified
-memory budget; the 32k profile is there to leave room for `eliza-small`, STT
-and TTS on the same box. Stop the other services before loading a model, and
+memory budget; a smaller context leaves room for `eliza-small`, STT and
+TTS on the same box. Stop the other services before loading a model, and
 inspect the fit with:
 
 ```bash
@@ -137,13 +120,11 @@ container toolkit.
 
 The checkpoint is ~124 GiB and opt-in:
 
-```bash
-./scripts/download-models eliza-medium --profile medium/qwen3.8-flash-next-flash-docker-500k
-./scripts/start eliza-medium --profile medium/qwen3.8-flash-next-flash-docker-500k
-./scripts/logs eliza-medium      # first boot loads ~75 GiB: 8-13 minutes
-./scripts/smoke-test eliza-medium
-./scripts/stop eliza-medium      # stops the container as well as the tmux session
-```
+The bundled flash-docker profiles are deprecated
+(`configs/deprecated/medium/`); re-add a current flash profile before use.
+Operationally: first boot loads ~75 GiB (8-13 minutes), and
+`./scripts/stop eliza-medium` stops the container as well as the tmux
+session.
 
 Weights land under `FLASH_HF_CACHE` (default `HF_HOME`, i.e. `$MODEL_HOME/huggingface`) and
 the download also prepares the hybrid layout (`+13 GiB`, ~10 min) unless
@@ -165,7 +146,7 @@ taken, `./scripts/stop eliza-medium` or `docker rm -f qwen38-flash` clears it.
 
 ## Qwen3.8 Flash Next medium default: UD-IQ4_XS + MTP
 
-The medium default is Unsloth Dynamic v3.1 `UD-IQ4_XS` at the model's native
+The previous medium default is Unsloth Dynamic v3.1 `UD-IQ4_XS` at the model's native
 262,144-token context, paired with the standalone Q8 MTP head. The current Hub
 main model is four shards totaling about 93.7 GB (87.2 GiB); the updated
 standalone Q8 MTP head is about 4.14 GB. These are file sizes, not a guarantee
@@ -209,7 +190,7 @@ decode, TTFT, long-prompt behavior and multi-turn tool calls before treating
 this as qualified production behavior. This MTP implementation uses QSA; measure
 long-context behavior separately rather than extrapolating short-prompt speed.
 
-The older 32k/128k/256k profiles ending in `llamacpp-mtp-*` use an isolated
+The `ud-q4-k-xl-llamacpp-mtp-*` profiles use an isolated
 September Unsloth shared-head runtime and are retained for compatibility and
 comparison. The new default does not use that shared-head contract.
 
@@ -273,12 +254,10 @@ Weights are Baekpica's `MQ-Q5-SSD-PLE-BF16` artifact (~173 GiB total: three Q5 m
 plus the shared BF16 SSD-PLE sidecars, which live under `MQ-Q6-SSD-PLE-BF16/ple/`; the
 download links `ple/` into the Q5 folder as upstream prescribes):
 
-```bash
-./scripts/download-models eliza-medium --profile medium/qwen3.8-flash-next-ds4dfm-262k
-./scripts/start eliza-medium --profile medium/qwen3.8-flash-next-ds4dfm-262k
-./scripts/logs eliza-medium
-./scripts/smoke-test eliza-medium
-```
+The bundled ds4dfm profiles are deprecated
+(`configs/deprecated/medium/`); re-add a current ds4dfm profile before use.
+Their artifact layout (Q5 shards plus the shared BF16 SSD-PLE sidecars) is
+documented in the archived profile files.
 
 The server is addressed as `qwen3.8-flash-next` on `ELIZA_MEDIUM_PORT` (8001), so clients
 and smoke tests are backend-agnostic. Qualified scope on one Spark: 262,144 one-bank and
