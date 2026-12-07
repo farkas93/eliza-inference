@@ -77,7 +77,13 @@ execute access, including missing traverse bits on a parent directory, and
 `llama_cpp_worker_ready` is true only when the job account can run the converter
 and `build/bin/llama-quantize`. `./scripts/setup llamacpp --shared` puts that
 checkout under `$ELIZA_SHARED_DIR/llama.cpp` (default `/opt/eliza`) with the job
-group, and `./scripts/doctor` reports the same verdict. A checkout in a private
+group, verifies Git as the job account, and, when Git rejects the shared checkout's
+ownership, adds that exact checkout to system `safe.directory` using sudo.
+The root-owned Slurm admin helper runs the readiness revision check as the job
+account, without granting the control account arbitrary sudo access. After updating
+this code, rerun `./scripts/setup control` to install the updated helper; an older
+helper reports export readiness as unavailable until updated. `./scripts/doctor`
+reports the same verdict. A checkout in a private
 home directory is never worker-readable.
 
 The generated control token is at `.runtime/control-token` (0600). Transfer it

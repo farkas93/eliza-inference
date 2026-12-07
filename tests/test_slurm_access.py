@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -59,6 +60,15 @@ class PrecedenceTests(unittest.TestCase):
     def test_other_bits_are_the_last_resort(self):
         self.assertIsNone(self.evaluate(0o705, 424242, set()))
         self.assertIsNotNone(self.evaluate(0o704, 424242, set()))
+
+    def test_worker_git_error_is_not_silenced(self):
+        with patch.object(slurm_access.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=424242)), \
+             patch.object(slurm_access.subprocess, "run", return_value=SimpleNamespace(
+                 returncode=128, stdout="", stderr="fatal: detected dubious ownership")) as run:
+            revision, error = slurm_access.worker_git_revision(self.base, "eliza-slurm")
+        self.assertIsNone(revision)
+        self.assertIn("dubious ownership", error)
+        self.assertIn("git-revision", run.call_args.args[0])
 
 
 class ExportRuntimeAccessTests(unittest.TestCase):

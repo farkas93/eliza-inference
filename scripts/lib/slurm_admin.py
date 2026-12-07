@@ -11,6 +11,10 @@ UNITS = {"munge.service", "slurmctld.service", "slurmd.service", "slurmrestd.ser
 
 def command(args, config):
     prefix = Path(config["slurm_prefix"])
+    if len(args) == 2 and args[0] == "git-revision" and Path(args[1]).is_absolute():
+        # Drop root privileges before consulting any repository-controlled data.
+        return ["/usr/sbin/runuser", "-u", config["job_user"], "--",
+                "/usr/bin/git", "-C", args[1], "rev-parse", "HEAD"]
     if len(args) == 3 and args[0] == "systemctl" and args[1] in {"start", "stop"} and args[2] in UNITS:
         return ["/usr/bin/systemctl", *args[1:]]
     if args in (["scontrol", "update", "PartitionName=training", "State=UP"],
@@ -31,13 +35,15 @@ def main():
         raise PermissionError("Caller is not the configured control account")
     args = sys.argv[1:]
     cmd = command(args, config)
+    env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
+    if args[0] == "git-revision":
+        return subprocess.run(cmd, env=env, check=False).returncode
     state = json.loads(Path(config["state"]).read_text())
     phase = state["phase"]
     if args[0] == "systemctl" and args[1] == "start" and phase not in {"training", "switching_to_training", "switching_to_inference"}:
         raise PermissionError("Slurm activation is outside a managed environment transition")
     if args[:2] == ["scontrol", "token"] and phase != "training":
         raise PermissionError("Training credentials require training mode")
-    env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8"}
     return subprocess.run(cmd, env=env, check=False).returncode
 
 

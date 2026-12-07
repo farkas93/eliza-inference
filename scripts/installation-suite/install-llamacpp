@@ -361,7 +361,7 @@ record_shared_checkout() {
 }
 
 verify_export_access() {
-  local user python_bin output group
+  local user python_bin output group revision worker_revision
   user="$(job_account)"
   if [[ "$BUILD_DIR" != "$LLAMA_CPP_DIR/build" ]]; then
     echo "[warn] The GGUF exporter looks for $LLAMA_CPP_DIR/build/bin/llama-quantize; LLAMA_CPP_BUILD_DIR currently overrides that." >&2
@@ -376,6 +376,26 @@ verify_export_access() {
   fi
   if output="$("$python_bin" "$ROOT_DIR/scripts/lib/slurm_access.py" --llama-dir "$LLAMA_CPP_DIR" --user "$user" 2>&1)"; then
     echo "$output"
+    if [[ "$SHARED_CHECKOUT" == "true" ]]; then
+      revision="$(git -C "$LLAMA_CPP_DIR" rev-parse HEAD)"
+      if [[ "$(id -u)" == "$(id -u "$user")" ]]; then
+        worker_revision="$(git -C "$LLAMA_CPP_DIR" rev-parse HEAD 2>&1)" || return 1
+      elif ! worker_revision="$(sudo -u "$user" git -C "$LLAMA_CPP_DIR" rev-parse HEAD 2>&1)"; then
+        if [[ "$worker_revision" == *"dubious ownership"* ]]; then
+          echo "Trusting this shared checkout in system Git configuration for the Slurm account."
+          sudo git config --system --add safe.directory "$LLAMA_CPP_DIR"
+          worker_revision="$(sudo -u "$user" git -C "$LLAMA_CPP_DIR" rev-parse HEAD)" || return 1
+        else
+          printf 'Git revision check as %s failed: %s\n' "$user" "$worker_revision" >&2
+          return 1
+        fi
+      fi
+      if [[ "$worker_revision" != "$revision" ]]; then
+        echo "Slurm worker and operator see different llama.cpp revisions" >&2
+        return 1
+      fi
+      echo "[ok] $user can read llama.cpp Git revision $worker_revision"
+    fi
     return 0
   fi
   echo "[blocked] Model export needs $user to read the converter and execute $LLAMA_CPP_DIR/build/bin/llama-quantize." >&2
@@ -403,7 +423,32 @@ if [[ "$SHARED_CHECKOUT" == "true" ]]; then
   prepare_shared_root
 fi
 
-head_before="$(git -C "$LLAMA_CPP_DIR" rev-parse HEAD 2>/dev/null || true)"
+missing_binaries="$(missing_required_binaries)"
+if [[ -z "$missing_binaries" && "$QWEN_MTP" != "true" && "$QWEN4_MTP" != "true" ]]; then
+  echo "All required binaries are already present in $BUILD_DIR/bin."
+  if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
+    echo "[warn] llama-server on this host is a different build: $existing"
+    echo "       Serving keeps using it until LLAMA_SERVER_BIN=\"$BUILD_DIR/bin/llama-server\"."
+  fi
+  if [[ "$SHARED_CHECKOUT" == "true" ]]; then
+    prepare_shared_checkout
+  fi
+  verify_export_access
+  if [[ "$SHARED_CHECKOUT" == "true" ]]; then
+    record_shared_checkout
+  fi
+  exit 0
+fi
+
+if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
+  echo "[warn] llama-server is already available elsewhere: $existing"
+  print_binary_version "$existing"
+  echo "       $BUILD_DIR/bin is incomplete, so building it anyway:"
+  while IFS= read -r binary; do
+    printf '         %s\n' "$binary"
+  done <<< "$missing_binaries"
+fi
+
 install_prereqs
 check_cuda_visibility
 ensure_source_checkout
@@ -468,10 +513,10 @@ if [[ "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ]]; then
   fi
   exit 0
 fi
+verify_export_access
 if [[ "$SHARED_CHECKOUT" == "true" ]]; then
   record_shared_checkout
 fi
-verify_export_access
 
 cat <<EOF
 

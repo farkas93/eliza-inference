@@ -68,7 +68,7 @@ elif [[ -z "$python_bin" ]]; then
   failures=$((failures + 1))
 else
   if export_access="$("$python_bin" "$ROOT_DIR/scripts/lib/slurm_access.py" \
-      --llama-dir "$export_llama_dir" --user "$export_user" 2>&1)"; then
+      --llama-dir "$export_llama_dir" --user "$export_user" --check-git 2>&1)"; then
     printf "[ok]   %s can convert and quantize from %s\n" "$export_user" "$export_llama_dir"
   else
     printf "[warn] %s cannot run GGUF export from %s\n" "$export_user" "$export_llama_dir"

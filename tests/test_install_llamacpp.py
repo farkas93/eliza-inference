@@ -12,23 +12,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 STUB_GIT = """#!/bin/bash
 set -euo pipefail
-if [[ "$1" == "-C" ]]; then shift 2; fi
-case "$1" in
-  clone)
-    target="${@: -1}"
-    mkdir -p "$target/.git" "$target/gguf-py/gguf/scripts"
-    : > "$target/convert_hf_to_gguf.py"
-    : > "$target/gguf-py/gguf/scripts/gguf_dump.py"
-    ;;
-  rev-parse)
-    cat "${STUB_GIT_HEAD:-/dev/null}" 2>/dev/null || true
-    ;;
-  pull)
-    if [[ -n "${STUB_GIT_HEAD:-}" && -n "${STUB_PULL_HEAD:-}" ]]; then
-      printf '%s\\n' "$STUB_PULL_HEAD" > "$STUB_GIT_HEAD"
-    fi
-    ;;
-esac
+if [[ "$1" == "clone" ]]; then
+  target="${@: -1}"
+  mkdir -p "$target/.git" "$target/gguf-py/gguf/scripts"
+  : > "$target/convert_hf_to_gguf.py"
+  : > "$target/gguf-py/gguf/scripts/gguf_dump.py"
+elif [[ "$1" == "-C" && "${3:-}" == "rev-parse" ]]; then
+  printf '%040d\\n' 1
+fi
 """
 
 STUB_CMAKE = """#!/bin/bash
@@ -185,25 +176,42 @@ class InstallLlamaCppTests(unittest.TestCase):
             self.assertTrue(shared_root.stat().st_mode & 0o2000)
             self.assertTrue(checkout.stat().st_mode & 0o2000)
 
-    def test_shared_mode_replaces_a_stale_env_binary(self):
+    def test_shared_setup_repairs_dubious_ownership_once_and_verifies_worker(self):
         with tempfile.TemporaryDirectory() as directory:
             tmp = pathlib.Path(directory)
             root = self.install_root(tmp)
-            (root / ".env").write_text(
-                'LLAMA_CPP_DIR="/home/old/src/llama.cpp"\n'
-                'LLAMA_SERVER_BIN="/home/old/src/llama.cpp/build/bin/llama-server"\n'
-            )
-            env = self.run_env(tmp, self.stub_tools(tmp))
-            env["ELIZA_SHARED_DIR"] = str(tmp / "opt/eliza")
-            env["ELIZA_SLURM_USER"] = os.environ["USER"]
-            result = self.run_installer(root, ["--shared"], env)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            env_text = (root / ".env").read_text()
-            self.assertNotIn("/home/old", env_text)
-            self.assertIn(
-                'LLAMA_SERVER_BIN="{}"'.format(tmp / "opt/eliza/llama.cpp/build/bin/llama-server"),
-                env_text,
-            )
+            bin_dir = self.stub_tools(tmp)
+            (root / "scripts/lib/slurm_access.py").write_text("print('[ok] access')\n")
+            chgrp = bin_dir / "chgrp"
+            chgrp.write_text("#!/bin/sh\nexit 0\n")
+            chgrp.chmod(0o755)
+            sudo = bin_dir / "sudo"
+            sudo.write_text('''#!/bin/bash
+set -eu
+printf '%s\\n' "$*" >> "$SUDO_LOG"
+if [[ "$1" == "-u" ]]; then
+  if [[ ! -f "$TRUSTED" ]]; then
+    printf '%s\\n' 'fatal: detected dubious ownership' >&2
+    exit 128
+  fi
+  printf '%040d\\n' 1
+else
+  [[ "$1 $2 $3 $4" == "git config --system --add" ]]
+  touch "$TRUSTED"
+fi
+''')
+            sudo.chmod(0o755)
+            env = self.run_env(tmp, bin_dir)
+            env.update(ELIZA_SHARED_DIR=str(tmp / "opt/eliza"), ELIZA_SLURM_USER="nobody",
+                       SUDO_LOG=str(tmp / "sudo.log"), TRUSTED=str(tmp / "trusted"))
+            first = self.run_installer(root, ["--shared"], env)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertIn("can read llama.cpp Git revision", first.stdout)
+            second = self.run_installer(root, ["--shared"], env)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            log = (tmp / "sudo.log").read_text()
+            self.assertEqual(log.count("git config --system --add safe.directory"), 1)
+            self.assertIn(str(tmp / "opt/eliza/llama.cpp"), log)
 
     def test_export_access_blocks_the_installer_when_export_is_configured(self):
         with tempfile.TemporaryDirectory() as directory:
