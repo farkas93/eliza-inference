@@ -423,34 +423,9 @@ if [[ "$SHARED_CHECKOUT" == "true" ]]; then
   prepare_shared_root
 fi
 
-missing_binaries="$(missing_required_binaries)"
-if [[ -z "$missing_binaries" && "$QWEN_MTP" != "true" && "$QWEN4_MTP" != "true" ]]; then
-  echo "All required binaries are already present in $BUILD_DIR/bin."
-  if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
-    echo "[warn] llama-server on this host is a different build: $existing"
-    echo "       Serving keeps using it until LLAMA_SERVER_BIN=\"$BUILD_DIR/bin/llama-server\"."
-  fi
-  if [[ "$SHARED_CHECKOUT" == "true" ]]; then
-    prepare_shared_checkout
-  fi
-  verify_export_access
-  if [[ "$SHARED_CHECKOUT" == "true" ]]; then
-    record_shared_checkout
-  fi
-  exit 0
-fi
-
-if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
-  echo "[warn] llama-server is already available elsewhere: $existing"
-  print_binary_version "$existing"
-  echo "       $BUILD_DIR/bin is incomplete, so building it anyway:"
-  while IFS= read -r binary; do
-    printf '         %s\n' "$binary"
-  done <<< "$missing_binaries"
-fi
-
 install_prereqs
 check_cuda_visibility
+head_before="$(git -C "$LLAMA_CPP_DIR" rev-parse HEAD 2>/dev/null || true)"
 ensure_source_checkout
 if [[ "$QWEN_MTP" == "true" ]]; then
   pin_mtp_source "$MTP_REVISION"
@@ -463,16 +438,16 @@ fi
 
 missing_binaries="$(missing_required_binaries)"
 head_after="$(git -C "$LLAMA_CPP_DIR" rev-parse HEAD 2>/dev/null || true)"
-if [[ -z "$missing_binaries" && "$CLEAN_BUILD" != "true" && "$head_before" == "$head_after" \
+if [[ -z "$missing_binaries" && "$CLEAN_BUILD" != "true" && -n "$head_before" && "$head_before" == "$head_after" \
       && "$QWEN_MTP" != "true" && "$QWEN4_MTP" != "true" ]]; then
   echo "All required binaries are already present in $BUILD_DIR/bin and the checkout is unchanged."
   if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
     echo "[warn] llama-server on this host is a different build: $existing"
   fi
+  verify_export_access
   if [[ "$SHARED_CHECKOUT" == "true" ]]; then
     record_shared_checkout
   fi
-  verify_export_access
   exit 0
 fi
 
@@ -485,6 +460,8 @@ if [[ -n "$missing_binaries" ]]; then
   while IFS= read -r binary; do
     printf '         %s\n' "$binary"
   done <<< "$missing_binaries"
+elif [[ "$CLEAN_BUILD" == "true" ]]; then
+  echo "Clean rebuild requested for $BUILD_DIR/bin."
 else
   echo "Checkout moved to a newer revision; rebuilding $BUILD_DIR/bin."
 fi
