@@ -15,6 +15,15 @@ from scripts.lib import control_install as install
 from scripts.lib.slurm_admin import command
 from scripts.lib import slurm_admin
 
+
+def test_git_revision_helper_is_limited_to_job_identity():
+    config = {"slurm_prefix": "/opt/slurm", "job_user": "eliza-slurm", "token_lifespan": 3600}
+    assert command(["git-revision", "/opt/eliza/llama.cpp"], config) == [
+        "/usr/sbin/runuser", "-u", "eliza-slurm", "--", "/usr/bin/git", "-C",
+        "/opt/eliza/llama.cpp", "rev-parse", "HEAD"]
+    with pytest.raises(ValueError):
+        command(["git-revision", "relative"], config)
+
 ROOT = Path(__file__).resolve().parents[1]
 
 

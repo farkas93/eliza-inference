@@ -125,6 +125,10 @@ class TransitionTests(unittest.TestCase):
         quantizer = llama / "build" / "bin" / "llama-quantize"
         quantizer.write_text("#!/bin/sh\n")
         quantizer.chmod(0o640)
+        subprocess.run(["git", "init", "-q", str(llama)], check=True)
+        subprocess.run(["git", "-C", str(llama), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(llama), "-c", "user.name=Test", "-c",
+                        "user.email=test@example.invalid", "commit", "-qm", "fixture"], check=True)
         job_user = os.environ["USER"]
         with patch.dict(os.environ, {"LLAMA_CPP_DIR": str(llama)}, clear=False):
             unusable = EnvironmentManager.model_export_advertisement(job_user)
@@ -134,6 +138,17 @@ class TransitionTests(unittest.TestCase):
         self.assertIn("llama-quantize", " ".join(unusable["llama_cpp_worker"]["blockers"]))
         self.assertTrue(usable["llama_cpp_worker_ready"], usable["llama_cpp_worker"])
         self.assertEqual(usable["llama_cpp_worker"]["user"], job_user)
+
+    def test_advertisement_rejects_worker_git_failure(self):
+        llama = self.root / "llama.cpp"
+        llama.mkdir()
+        access = {"user": "job", "ok": True, "blockers": []}
+        with patch.dict(os.environ, {"LLAMA_CPP_DIR": str(llama)}), \
+             patch("scripts.lib.environment.export_runtime_access", return_value=access), \
+             patch("scripts.lib.environment.worker_git_revision", return_value=(None, "dubious ownership")):
+            advertised = EnvironmentManager.model_export_advertisement("job")
+        self.assertFalse(advertised["llama_cpp_worker_ready"])
+        self.assertIn("dubious ownership", advertised["llama_cpp_worker"]["blockers"])
 
     def test_advertisement_rejects_a_build_directory_the_exporter_ignores(self):
         llama = self.root / "llama.cpp"

@@ -18,10 +18,10 @@ from urllib.request import urlopen
 
 if __package__:
     from .runtime_state import save_state
-    from .slurm_access import export_runtime_access
+    from .slurm_access import export_runtime_access, worker_git_revision
 else:
     from runtime_state import save_state
-    from slurm_access import export_runtime_access
+    from slurm_access import export_runtime_access, worker_git_revision
 
 SERVICES = ("stt", "tts", "eliza-small", "eliza-medium", "vocode-bridge", "voice-assistant")
 LOCK_FD_ENV = "ELIZA_ENVIRONMENT_LOCK_FD"
@@ -306,6 +306,14 @@ class EnvironmentManager:
             access["blockers"].append(
                 f"LLAMA_CPP_BUILD_DIR={build_dir} is ignored by the exporter, which uses {llama_dir / 'build'}")
             access["ok"] = False
+        if access["ok"]:
+            worker_revision, error = worker_git_revision(llama_dir.resolve(), user)
+            if error:
+                access["blockers"].append(error)
+                access["ok"] = False
+            elif worker_revision != result["llama_cpp_revision"]:
+                access["blockers"].append("Slurm worker and control daemon see different llama.cpp revisions")
+                access["ok"] = False
         result["llama_cpp_worker"] = access
         result["llama_cpp_worker_ready"] = bool(access["ok"])
         return result
