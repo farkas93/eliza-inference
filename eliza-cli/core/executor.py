@@ -212,25 +212,20 @@ class Executor:
         return output.splitlines()[0].strip()
 
     def _detect_llama_server_binary(self, env_values: dict[str, str]) -> pathlib.Path | None:
-        llama_server_bin = env_values.get("LLAMA_SERVER_BIN", "llama-server")
-        candidate = pathlib.Path(llama_server_bin).expanduser()
-        if ("/" in llama_server_bin or llama_server_bin.startswith(".")) and candidate.exists() and os.access(candidate, os.X_OK):
-            return candidate.resolve()
-
-        resolved = shutil.which(llama_server_bin)
-        if resolved:
-            return pathlib.Path(resolved).resolve()
-
-        fallback = shutil.which("llama-server")
-        if fallback:
-            return pathlib.Path(fallback).resolve()
-
-        llama_cpp_dir = pathlib.Path(env_values.get("LLAMA_CPP_DIR", str(pathlib.Path.home() / "src" / "llama.cpp"))).expanduser()
-        build_dir = pathlib.Path(env_values.get("LLAMA_CPP_BUILD_DIR", str(llama_cpp_dir / "build"))).expanduser()
+        explicit = (env_values.get("LLAMA_SERVER_BIN") or "").strip()
+        llama_cpp_dir = pathlib.Path(env_values.get("LLAMA_CPP_DIR") or str(pathlib.Path.home() / "src" / "llama.cpp")).expanduser()
+        build_dir = pathlib.Path(env_values.get("LLAMA_CPP_BUILD_DIR") or str(llama_cpp_dir / "build")).expanduser()
+        if explicit and explicit != "llama-server":
+            candidate = pathlib.Path(explicit).expanduser()
+            if not candidate.is_absolute():
+                resolved = shutil.which(explicit)
+                candidate = pathlib.Path(resolved) if resolved else candidate
+            if candidate.exists() and os.access(candidate, os.X_OK):
+                return candidate.resolve()
+            return None
         build_bin = (build_dir / "bin" / "llama-server").resolve()
         if build_bin.exists() and os.access(build_bin, os.X_OK):
             return build_bin
-
         return None
 
     def _probe_llamacpp(self, env_values: dict[str, str]) -> BackendRuntime:
@@ -241,8 +236,8 @@ class Executor:
                 installed=False,
                 version="-",
                 status="missing",
-                location="llama-server not found",
-                update_hint="Install to build CUDA binaries",
+                location="llama-server not found under the llama.cpp build directory",
+                update_hint="Build with ./scripts/setup llamacpp",
             )
 
         version = self._first_line_from_command([str(binary), "--version"]) or self._first_line_from_command([str(binary), "--help"])

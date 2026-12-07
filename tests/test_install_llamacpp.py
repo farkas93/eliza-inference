@@ -12,12 +12,23 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 STUB_GIT = """#!/bin/bash
 set -euo pipefail
-if [[ "$1" == "clone" ]]; then
-  target="${@: -1}"
-  mkdir -p "$target/.git" "$target/gguf-py/gguf/scripts"
-  : > "$target/convert_hf_to_gguf.py"
-  : > "$target/gguf-py/gguf/scripts/gguf_dump.py"
-fi
+if [[ "$1" == "-C" ]]; then shift 2; fi
+case "$1" in
+  clone)
+    target="${@: -1}"
+    mkdir -p "$target/.git" "$target/gguf-py/gguf/scripts"
+    : > "$target/convert_hf_to_gguf.py"
+    : > "$target/gguf-py/gguf/scripts/gguf_dump.py"
+    ;;
+  rev-parse)
+    cat "${STUB_GIT_HEAD:-/dev/null}" 2>/dev/null || true
+    ;;
+  pull)
+    if [[ -n "${STUB_GIT_HEAD:-}" && -n "${STUB_PULL_HEAD:-}" ]]; then
+      printf '%s\\n' "$STUB_PULL_HEAD" > "$STUB_GIT_HEAD"
+    fi
+    ;;
+esac
 """
 
 STUB_CMAKE = """#!/bin/bash
@@ -137,6 +148,21 @@ class InstallLlamaCppTests(unittest.TestCase):
             self.assertIn("already present", result.stdout)
             self.assertFalse((tmp / "cmake.log").exists())
 
+    def test_existing_build_is_rebuilt_after_the_checkout_moves(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            root = self.install_root(tmp)
+            checkout = tmp / "runtime/llama.cpp"
+            self.complete_checkout(checkout)
+            env = self.run_env(tmp, self.stub_tools(tmp))
+            env["STUB_GIT_HEAD"] = str(tmp / "git-head")
+            pathlib.Path(env["STUB_GIT_HEAD"]).write_text("aaaa1111\n")
+            env["STUB_PULL_HEAD"] = "bbbb2222"
+            result = self.run_installer(root, ["--dir", str(checkout)], env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("newer revision", result.stdout)
+            self.assertIn("--build", (tmp / "cmake.log").read_text())
+
     def test_shared_build_gives_the_job_account_a_usable_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
             tmp = pathlib.Path(directory)
@@ -150,10 +176,34 @@ class InstallLlamaCppTests(unittest.TestCase):
             self.assertIn("shared runtime root", result.stdout)
             self.assertIn("can read and execute the export runtime", result.stdout)
             self.assertIn(f'LLAMA_CPP_DIR="{checkout}"', (root / ".env").read_text())
+            self.assertIn(
+                f'LLAMA_SERVER_BIN="{checkout / "build/bin/llama-server"}"',
+                (root / ".env").read_text(),
+            )
             shared_root = tmp / "opt/eliza"
             self.assertEqual(shared_root.stat().st_gid, os.getgid())
             self.assertTrue(shared_root.stat().st_mode & 0o2000)
             self.assertTrue(checkout.stat().st_mode & 0o2000)
+
+    def test_shared_mode_replaces_a_stale_env_binary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            root = self.install_root(tmp)
+            (root / ".env").write_text(
+                'LLAMA_CPP_DIR="/home/old/src/llama.cpp"\n'
+                'LLAMA_SERVER_BIN="/home/old/src/llama.cpp/build/bin/llama-server"\n'
+            )
+            env = self.run_env(tmp, self.stub_tools(tmp))
+            env["ELIZA_SHARED_DIR"] = str(tmp / "opt/eliza")
+            env["ELIZA_SLURM_USER"] = os.environ["USER"]
+            result = self.run_installer(root, ["--shared"], env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            env_text = (root / ".env").read_text()
+            self.assertNotIn("/home/old", env_text)
+            self.assertIn(
+                'LLAMA_SERVER_BIN="{}"'.format(tmp / "opt/eliza/llama.cpp/build/bin/llama-server"),
+                env_text,
+            )
 
     def test_export_access_blocks_the_installer_when_export_is_configured(self):
         with tempfile.TemporaryDirectory() as directory:

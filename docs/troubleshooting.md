@@ -48,7 +48,7 @@ If the build cache is stale, rebuild from a clean build directory:
 ./scripts/setup llamacpp --clean
 ```
 
-After a successful build, add the printed `LLAMA_SERVER_BIN` line to `.env` if `llama-server` is not on `PATH`.
+Serving, the TUI, and export jobs always resolve `llama-server` from that checkout (`$LLAMA_CPP_DIR/build/bin/llama-server`, default `~/src/llama.cpp/build/bin`). A `llama-server` elsewhere on `PATH` is never used; `LLAMA_SERVER_BIN` in `.env` is only an override for an unusual binary location and should normally be absent. Re-running `./scripts/setup llamacpp` pulls the latest mainline and rebuilds whenever the checkout moved; only an unchanged checkout with a complete build directory is skipped.
 
 ## GGUF Export Job Cannot Read The llama.cpp Checkout
 
@@ -64,7 +64,7 @@ Move the export runtime into a group-accessible checkout and rebuild there:
 ./scripts/setup llamacpp --shared
 ```
 
-That records the new `LLAMA_CPP_DIR` in `.env`. Restart the control daemon so the `/slurm` advertisement picks it up, then start a new export; the failed run produced no model.
+That records the new `LLAMA_CPP_DIR` and `LLAMA_SERVER_BIN` in `.env`. Restart the control daemon so serving and the `/slurm` advertisement pick it up, then start a new export; the failed run produced no model.
 
 ## vLLM Missing Or Broken
 

@@ -87,7 +87,7 @@ Runtime-heavy services use isolated environments so installers cannot prune or b
 
 If `uv` is installed but not visible in the current shell, open a new shell or add `~/.local/bin` to `PATH` and rerun the command.
 
-`install-llamacpp` builds a recent CUDA-enabled llama.cpp checkout under `~/src/llama.cpp`. It installs apt build prerequisites when `sudo` is available, configures CMake with `GGML_CUDA=ON` and `LLAMA_CURL=ON`, and builds `llama-server`, `llama-cli`, `llama-mtmd-cli`, and `llama-quantize`. A `llama-server` elsewhere on the host never skips the build: if the selected build directory is incomplete, the installer warns about the other binary and builds the missing targets anyway.
+`install-llamacpp` builds a recent CUDA-enabled llama.cpp checkout under `~/src/llama.cpp`. It installs apt build prerequisites when `sudo` is available, configures CMake with `GGML_CUDA=ON` and `LLAMA_CURL=ON`, and builds `llama-server`, `llama-cli`, `llama-mtmd-cli`, and `llama-quantize`. Every run pulls mainline first and rebuilds when the checkout moved or the build directory is incomplete; a `llama-server` elsewhere on the host is only reported as a warning, never used for serving.
 
 Useful options:
 
@@ -98,9 +98,7 @@ Useful options:
 ./scripts/setup llamacpp --shared
 ```
 
-`--shared` uses the group-accessible checkout at `$ELIZA_SHARED_DIR/llama.cpp` (default `/opt/eliza`), gives it to the Slurm job group, records `LLAMA_CPP_DIR` in `.env`, and verifies that the job account can convert and quantize. Use it on hosts that run GGUF model-export jobs: a checkout inside a private home directory is unreadable by the `eliza-slurm` worker.
-
-If the build succeeds and `llama-server` is not on `PATH`, add the printed `LLAMA_SERVER_BIN` line to `.env`.
+`--shared` uses the group-accessible checkout at `$ELIZA_SHARED_DIR/llama.cpp` (default `/opt/eliza`), gives it to the Slurm job group, records `LLAMA_CPP_DIR` and `LLAMA_SERVER_BIN` in `.env`, and verifies that the job account can convert and quantize. Use it on hosts that run GGUF model-export jobs: a checkout inside a private home directory is unreadable by the `eliza-slurm` worker.
 
 `install-vllm` installs vLLM into `.venvs/vllm`, verifies package versions, imports Torch and vLLM, checks `torch.cuda.is_available()`, prints the detected CUDA device, and fails clearly if Torch cannot see the GPU. vLLM is currently experimental on GB10 in this repo; llama.cpp is the default runtime path.
 

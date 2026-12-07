@@ -7,7 +7,7 @@ source "$ROOT_DIR/scripts/lib/llamacpp-runtimes.sh"
 MTP_SETUP_OPTION="--qwen-mtp"
 EXPECTED_MTP_REVISION=""
 
-LLAMA_SERVER_BIN="${LLAMA_SERVER_BIN:-llama-server}"
+LLAMA_SERVER_BIN="${LLAMA_SERVER_BIN:-${LLAMA_CPP_BUILD_DIR:-${LLAMA_CPP_DIR:-$HOME/src/llama.cpp}/build}/bin/llama-server}"
 if [[ "${LLAMA_RUNTIME:-}" == "unsloth-mtp" ]]; then
   LLAMA_SERVER_BIN="${LLAMA_MTP_SERVER_BIN:-${LLAMA_MTP_DIR:-$HOME/src/llama.cpp-qwen-mtp}/build/bin/llama-server}"
   EXPECTED_MTP_REVISION="$LLAMA_LEGACY_MTP_REVISION"
