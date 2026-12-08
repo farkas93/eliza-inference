@@ -20,7 +20,6 @@ class ModelReleaseError(RuntimeError):
 
 MARKER_CATALOG = "polaris.eliza_releases.model_releases"
 SUPPORTED_MARKER_VERSIONS = {1, 2, 3}
-ATTEMPT_SUBPREFIX = "attempts/"
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 LOCAL_METADATA_DIR = ".eliza-release"
 
@@ -264,31 +263,44 @@ def _download_new_package(package_root, target, artifacts, payload, *, s3, bucke
         os.rename(staging, target)
 
 
+def _marker_locations(s3, bucket: str, *, release_id: str | None = None):
+    """Find catalog markers across root and historical release layouts."""
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=""):
+        for item in page.get("Contents", []):
+            key = item.get("Key", "")
+            parts = key.split("/")
+            if (len(parts) < 2 or parts[-2] != "cataloged" or not parts[-1].endswith(".json")
+                    or "\\" in key or any(part in {"", ".", ".."} for part in parts)):
+                continue
+            marker_id = parts[-1][:-5]
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,160}", marker_id):
+                continue
+            if release_id is None or marker_id == release_id:
+                yield key, "/".join(parts[:-2]), marker_id
+
+
 def list_published_releases(*, root: Path, models_bucket: str | None = None) -> list[dict]:
     from .model_manager import ModelManager
 
     manager = ModelManager(root)
     env = manager.env
     bucket = models_bucket or env.get("MODELS_BUCKET", "eliza-models")
-    prefix = env.get("MODELS_PREFIX", "home-assistant").strip("/")
     s3 = _s3_client(env)
-    marker_prefix = f"{prefix}/cataloged/" if prefix else "cataloged/"
-    paginator = s3.get_paginator("list_objects_v2")
     releases = []
-    for page in paginator.paginate(Bucket=bucket, Prefix=marker_prefix):
-        for item in page.get("Contents", []):
-            key = item.get("Key", "")
-            if key[len(marker_prefix):].startswith(ATTEMPT_SUBPREFIX):
-                continue  # registration attempt receipts are not releases
-            marker = _read_json(s3, bucket, key)
-            if marker.get("catalog_status") != "published" \
-                    or marker.get("catalog") != MARKER_CATALOG:
-                continue
-            try:
-                _marker_version(marker)
-            except ModelReleaseError:
-                continue  # a newer runtime writes it; this one must not pretend to read it
-            releases.append(marker)
+    seen = set()
+    for key, _, marker_id in _marker_locations(s3, bucket):
+        marker = _read_json(s3, bucket, key)
+        if (marker.get("catalog_status") != "published" or marker.get("catalog") != MARKER_CATALOG
+                or marker.get("release_id") != marker_id or marker.get("models_bucket") != bucket):
+            continue
+        try:
+            _marker_version(marker)
+        except ModelReleaseError:
+            continue  # a newer runtime writes it; this one must not pretend to read it
+        if marker_id in seen:
+            raise ModelReleaseError(f"Multiple catalog markers found for release {marker_id}")
+        seen.add(marker_id)
+        releases.append(marker)
     return sorted(releases, key=lambda entry: (entry.get("model_name", ""), entry.get("release_id", "")))
 
 
@@ -301,9 +313,13 @@ def acquire_model_release(*, root: Path, release_id: str, models_bucket: str | N
     manager = ModelManager(root)
     env = manager.env
     bucket = models_bucket or env.get("MODELS_BUCKET", "eliza-models")
-    prefix = env.get("MODELS_PREFIX", "home-assistant").strip("/")
     s3 = _s3_client(env)
-    marker_key = f"{prefix}/cataloged/{release_id}.json" if prefix else f"cataloged/{release_id}.json"
+    locations = list(_marker_locations(s3, bucket, release_id=release_id))
+    if not locations:
+        raise ModelReleaseError("Release has no successful Polaris publication marker")
+    if len(locations) > 1:
+        raise ModelReleaseError(f"Multiple catalog markers found for release {release_id}")
+    marker_key, prefix, _ = locations[0]
     marker = _read_json(s3, bucket, marker_key)
     if marker.get("catalog_status") != "published" or marker.get("catalog") != MARKER_CATALOG:
         raise ModelReleaseError("Release has no successful Polaris publication marker")

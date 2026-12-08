@@ -69,6 +69,16 @@ class Storage:
     def get_object(self, *, Bucket, Key):
         return {"Body": io.BytesIO(self.objects[Key])}
 
+    def get_paginator(self, name):
+        assert name == "list_objects_v2"
+        store = self
+
+        class Paginator:
+            def paginate(self, *, Bucket, Prefix):
+                return [{"Contents": [{"Key": key} for key in store.objects if key.startswith(Prefix)]}]
+
+        return Paginator()
+
     def download_file(self, bucket, key, filename):
         self.downloads.append(key)
         Path(filename).write_bytes(self.objects[key])

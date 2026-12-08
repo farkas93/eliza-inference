@@ -116,6 +116,34 @@ class ModelReleaseAcquisitionTests(unittest.TestCase):
             self.assertIn('MODEL_FAMILY="qwen3.5"', profile)
             self.assertNotIn("MODEL_REPO", profile)
 
+    def test_bucket_only_finds_and_installs_root_and_legacy_releases(self) -> None:
+        for prefix in ("", "home-assistant", "old/releases/team"):
+            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / ".env").write_text(f"MODEL_HOME={root / 'models'}\nMODELS_BUCKET=models\n"
+                                           "MODELS_PREFIX=unrelated-stale-value\n")
+                data, digest, release_id, _, _, marker = release_fixture()
+                path_prefix = (prefix + "/") if prefix else ""
+                uri = f"s3://models/{path_prefix}blobs/sha256/{digest}/model-Q4_K_M.gguf"
+                marker.update(model_uri=uri,
+                              manifest_uri=f"s3://models/{path_prefix}releases/{release_id}/manifest.json")
+                fake = FakeS3(marker, f"{path_prefix}cataloged/{release_id}.json", uri, data,
+                              {f"{path_prefix}cataloged/attempts/{release_id}/run.json": {}})
+                with patch("core.model_releases._s3_client", return_value=fake):
+                    self.assertEqual([entry["release_id"] for entry in list_published_releases(root=root)], [release_id])
+                    result = acquire_model_release(root=root, release_id=release_id)
+                self.assertEqual(Path(result["model_path"]).read_bytes(), data)
+
+    def test_duplicate_marker_locations_are_reported_instead_of_guessed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text(f"MODEL_HOME={root / 'models'}\nMODELS_BUCKET=models\n")
+            data, _, release_id, marker_key, uri, marker = release_fixture()
+            fake = FakeS3(marker, marker_key, uri, data, {f"cataloged/{release_id}.json": marker})
+            with patch("core.model_releases._s3_client", return_value=fake):
+                with self.assertRaisesRegex(RuntimeError, "Multiple catalog markers"):
+                    acquire_model_release(root=root, release_id=release_id)
+
     def test_rejects_uncataloged_or_corrupt_release(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

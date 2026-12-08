@@ -2,7 +2,7 @@
 
 The model package artifacts live in the immutable `MODELS_BUCKET`. Polaris is the
 canonical catalog; after its row commits, the Dagster registration job writes a
-small `MODELS_PREFIX/cataloged/<release-id>.json` projection for serving hosts.
+small `cataloged/<release-id>.json` projection for serving hosts.
 The projection is not authoritative and must never be written by the exporter.
 
 ```bash
@@ -27,9 +27,11 @@ full-weights package, one supported GGUF, no unresolved dependencies, and no
 additional required components unsupported by the generated profile.
 
 The inference `.env` must provide `MODELS_BUCKET` (defaults to `eliza-models`),
-`MODELS_PREFIX` (defaults to `home-assistant`), `STORAGE_URL`, and credentials
+`STORAGE_URL`, and credentials
 through `STORAGE_ACCOUNT`/`STORAGE_KEY` or their `_FILE` counterparts. Credentials
 are never written into profiles or catalog records.
+Release discovery scans the bucket, including older markers stored under a
+previous prefix; no prefix setting is needed.
 
 Conversion and quantization happen inside the Slurm allocation using the advertised
 llama.cpp checkout, so that checkout must be group-accessible and contain

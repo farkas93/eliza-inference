@@ -52,7 +52,7 @@ Authenticated API:
 
 - `GET /slurm`: REST URL, validated API versions, partitions/GPU/CPU/memory/time
   limits, job workspace/account, current mode and readiness, plus non-secret
-  model-export settings (`MODELS_BUCKET`, `MODELS_PREFIX`, llama.cpp source and
+  model-export settings (`MODELS_BUCKET`, llama.cpp source and
   build paths, current Git revision, converter/quantizer availability and the
   job account's access verdict) for the Jupyter exporter;
 - `POST /slurm/token`: scoped scheduler credential for the configured non-root
@@ -66,7 +66,7 @@ There is no training package revision, runtime profile or interpreter in it.
 The generic job account is `eliza-slurm`, with a writable workspace at
 `/var/lib/slurm/jobs` and scheduler stdout/stderr directory `logs/`.
 
-The exporter reads `MODELS_BUCKET` and `MODELS_PREFIX` from the inference host's
+The exporter reads `MODELS_BUCKET` from the inference host's
 `.env`, and discovers llama.cpp from `LLAMA_CPP_DIR` or the install default
 `~/src/llama.cpp`. It advertises the checkout's actual `git rev-parse HEAD`, not
 a manually copied revision. The bucket must match the Dagster model-release sensor
