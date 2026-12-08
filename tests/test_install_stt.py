@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -55,7 +56,7 @@ def test_stt_setup_reinstalls_a_broken_runtime_before_verifying(tmp_path):
     result = subprocess.run([str(root / "scripts/installation-suite/install-stt"), "--no-download"],
                             cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert "Repairing incomplete STT runtime packages" in result.stdout
+    assert "Repairing incomplete or incompatible STT runtime packages" in result.stdout
     assert "--reinstall" in (tmp_path / "uv.log").read_text()
 
 
@@ -64,5 +65,33 @@ def test_stt_check_does_not_reinstall_a_broken_runtime(tmp_path):
     result = subprocess.run([str(root / "scripts/installation-suite/install-stt"), "--no-install", "--no-download"],
                             cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode != 0
-    assert "STT runtime imports failed" in result.stderr
+    assert "STT runtime import or audio decode verification failed" in result.stderr
+    assert not (tmp_path / "uv.log").exists()
+
+
+def test_stt_check_exercises_audio_decoding_even_when_imports_succeed(tmp_path):
+    root, env = stub_stt_install(tmp_path)
+    python = Path(env["TEST_STT_VENV"]) / "bin/python"
+    python.unlink()
+    python.symlink_to(sys.executable)
+    modules = tmp_path / "modules"
+    modules.mkdir()
+    for name in ("fastapi", "uvicorn", "multipart"):
+        (modules / f"{name}.py").write_text("")
+    backend = modules / "faster_whisper"
+    backend.mkdir()
+    (backend / "__init__.py").write_text("")
+    (backend / "audio.py").write_text('''
+import wave
+def decode_audio(audio):
+    with wave.open(audio, "rb") as wav:
+        assert wav.getframerate() == 16000 and wav.getnframes() == 1600
+    raise TypeError("open() got an unexpected keyword argument 'metadata_errors'")
+''')
+    env["PYTHONPATH"] = str(modules)
+    result = subprocess.run([str(root / "scripts/installation-suite/install-stt"), "--no-install", "--no-download"],
+                            cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "unexpected keyword argument 'metadata_errors'" in result.stderr
+    assert "audio decode verification failed" in result.stderr
     assert not (tmp_path / "uv.log").exists()

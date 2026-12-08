@@ -60,7 +60,7 @@ profile = "tts/test"
         (modules / f"{name}.py").write_text("")
     for name, version in {"huggingface_hub": "1.0.0", "openai": "2.0.0", "packaging": "24.0",
                           "websockets": "13.0", "fastapi": "0.120.0", "uvicorn": "0.35.0",
-                          "python_multipart": "0.0.20", "faster_whisper": "1.1.1",
+                          "python_multipart": "0.0.20", "faster_whisper": "1.1.1", "av": "18.1.0",
                           "piper_tts": "1.4.2", "psutil": "7.0.0"}.items():
         metadata = modules / f"{name}-{version}.dist-info"
         metadata.mkdir()
@@ -215,6 +215,29 @@ def test_incompatible_stt_version_is_reported_against_recipe(machine):
     issues = recipe.static_issues()
     assert any(issue.component == "stt" and issue.action == "install:stt"
                and "faster-whisper>=1.1.1" in issue.detail for issue in issues)
+
+
+def test_pyav_19_is_detected_and_repaired_before_failed_restore(machine, monkeypatch):
+    recipe, state, _ = machine
+    metadata = Path(recipe.env["PYTHONPATH"]) / "av-18.1.0.dist-info/METADATA"
+    metadata.write_text("Metadata-Version: 2.1\nName: av\nVersion: 19.0.0\n")
+    state.write_text(json.dumps({"version": 1, "phase": "failed", "target": "inference", "restore": []}))
+    issue = next(issue for issue in recipe.static_issues() if issue.component == "stt")
+    assert issue.action == "install:stt"
+    assert "av>=11,<19 (installed: 19.0.0)" in issue.detail
+    calls = []
+
+    def execute(args):
+        calls.append(args)
+        if args[:2] == ["setup", "stt"]:
+            metadata.write_text("Metadata-Version: 2.1\nName: av\nVersion: 18.1.0\n")
+        if args == ["environment", "inference"]:
+            state.write_text(json.dumps({"version": 1, "phase": "inference", "restore": []}))
+        return True
+
+    monkeypatch.setattr(recipe, "execute", execute)
+    assert recipe.apply() == 0
+    assert calls[:2] == [["setup", "stt", "--profile", "stt/test"], ["environment", "inference"]]
 
 
 def test_broken_hugging_face_cli_is_not_treated_as_ready(machine):

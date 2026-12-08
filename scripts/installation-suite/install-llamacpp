@@ -287,6 +287,13 @@ missing_required_binaries() {
   return 0
 }
 
+server_matches_revision() {
+  local revision="$1" output
+  [[ -n "$revision" && -x "$BUILD_DIR/bin/llama-server" ]] || return 1
+  output="$("$BUILD_DIR/bin/llama-server" --version 2>&1)" || return 1
+  [[ "$output" == *"${revision:0:7}"* ]]
+}
+
 job_account() {
   printf '%s\n' "${ELIZA_SLURM_USER:-eliza-slurm}"
 }
@@ -445,7 +452,7 @@ fi
 missing_binaries="$(missing_required_binaries)"
 head_after="$(git -C "$LLAMA_CPP_DIR" rev-parse HEAD 2>/dev/null || true)"
 if [[ -z "$missing_binaries" && "$CLEAN_BUILD" != "true" && -n "$head_before" && "$head_before" == "$head_after" \
-      && "$QWEN_MTP" != "true" && "$QWEN4_MTP" != "true" ]]; then
+      && "$QWEN_MTP" != "true" && "$QWEN4_MTP" != "true" ]] && server_matches_revision "$head_after"; then
   echo "All required binaries are already present in $BUILD_DIR/bin and the checkout is unchanged."
   if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
     echo "[warn] llama-server on this host is a different build: $existing"
@@ -468,12 +475,18 @@ if [[ -n "$missing_binaries" ]]; then
   done <<< "$missing_binaries"
 elif [[ "$CLEAN_BUILD" == "true" ]]; then
   echo "Clean rebuild requested for $BUILD_DIR/bin."
+elif [[ "$head_before" == "$head_after" ]]; then
+  echo "llama-server does not report source revision $head_after; rebuilding $BUILD_DIR/bin."
 else
   echo "Checkout moved to a newer revision; rebuilding $BUILD_DIR/bin."
 fi
 
 configure_and_build
 verify_binaries
+if ! server_matches_revision "$head_after"; then
+  echo "Built llama-server does not report source revision $head_after; inspect the build output and version above." >&2
+  exit 1
+fi
 if [[ "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ]]; then
   help_output="$("$BUILD_DIR/bin/llama-server" --help 2>&1)"
   if [[ "$help_output" != *draft-mtp* ]]; then

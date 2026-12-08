@@ -20,6 +20,11 @@ runtime/model files, the CLI launcher, and managed control-helper drift, then
 verifies the result. It preserves an existing launcher from another checkout.
 It does not cancel Slurm jobs or switch a healthy training host to inference.
 
+The STT recipe constrains PyAV below 19 until faster-whisper releases its PyAV 19
+compatibility fix. Installation also decodes a small WAV so an importable but
+incompatible audio decoder is not mistaken for a working STT runtime. A service's
+process or `/health` status alone does not test transcription; `--check` does.
+
 Managed service starts record a fingerprint of their selected profile, resolved
 runtime settings, and launch source. After a pull or configuration change, setup
 reloads only affected services under the lifecycle lock. Services started before
@@ -44,6 +49,8 @@ If llama.cpp needs rebuilding, reconciliation uses the host lifecycle lock,
 pauses and snapshots managed inference services, builds without pulling a new
 llama.cpp revision, and restores those exact profiles. It refuses to do this in
 training mode. A failure leaves the saved snapshot available for recovery.
+An unchanged source checkout is reused only when the server binary reports the
+same revision; the installer verifies that revision again after a build.
 Model export is optional until `MODELS_BUCKET` is configured; when configured,
 the worker's converter, quantizer, Git access, and revision are checked. No
 model-storage prefix is required by this host recipe. Dagster and its storage

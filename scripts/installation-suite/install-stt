@@ -80,18 +80,33 @@ else
 fi
 
 verify_stt_imports() {
-  "$STT_VENV/bin/python" -c 'import fastapi, uvicorn, multipart, faster_whisper'
+  # Importing the backend does not exercise the PyAV API used for audio files.
+  # Decode a tiny in-memory WAV without loading a model or requiring a GPU.
+  "$STT_VENV/bin/python" -c '
+import io, wave
+import fastapi, uvicorn, multipart, faster_whisper
+from faster_whisper.audio import decode_audio
+audio = io.BytesIO()
+with wave.open(audio, "wb") as wav:
+    wav.setnchannels(1)
+    wav.setsampwidth(2)
+    wav.setframerate(16000)
+    wav.writeframes(b"\0\0" * 1600)
+audio.seek(0)
+if len(decode_audio(audio)) == 0:
+    raise RuntimeError("STT audio decoder returned no samples")
+'
 }
 
 if ! verify_stt_imports; then
   if [[ "$INSTALL_BACKEND" != "true" ]]; then
-    echo "STT runtime imports failed: $STT_VENV" >&2
+    echo "STT runtime import or audio decode verification failed: $STT_VENV" >&2
     exit 1
   fi
-  echo "Repairing incomplete STT runtime packages"
+  echo "Repairing incomplete or incompatible STT runtime packages"
   uv pip install --python "$STT_VENV/bin/python" --reinstall -r "$ROOT_DIR/configs/runtime/stt.requirements.txt"
   if ! verify_stt_imports; then
-    echo "STT runtime imports still fail after repair: $STT_VENV" >&2
+    echo "STT runtime import or audio decode verification still fails after repair: $STT_VENV" >&2
     exit 1
   fi
 fi
@@ -104,7 +119,7 @@ fi
 
 "$STT_VENV/bin/python" - <<'PY'
 import importlib.metadata as md
-for package in ("fastapi", "uvicorn", "faster-whisper", "ctranslate2"):
+for package in ("fastapi", "uvicorn", "faster-whisper", "ctranslate2", "av"):
     try:
         print(f"{package}={md.version(package)}")
     except md.PackageNotFoundError:

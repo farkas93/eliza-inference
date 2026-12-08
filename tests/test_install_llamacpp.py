@@ -67,8 +67,14 @@ if [[ "$1" == "--build" ]]; then
     fi
   done
   mkdir -p "$build/bin"
+  revision="$(cat "$STUB_GIT_HEAD" 2>/dev/null || printf '%040d' 1)"
+  revision="${STUB_SERVER_REVISION:-$revision}"
   for target in "${targets[@]}"; do
-    printf '#!/bin/sh\\nprintf "stub %s\\\\n"\\n' "$target" > "$build/bin/$target"
+    if [[ "$target" == "llama-server" ]]; then
+      printf '#!/bin/sh\\nprintf "version: 1 (%s)\\\\n"\\n' "${revision:0:7}" > "$build/bin/$target"
+    else
+      printf '#!/bin/sh\\nprintf "stub %s\\\\n"\\n' "$target" > "$build/bin/$target"
+    fi
     chmod 755 "$build/bin/$target"
   done
 fi
@@ -118,6 +124,8 @@ class InstallLlamaCppTests(unittest.TestCase):
         env["HOME"] = str(tmp / "home")
         env["STUB_LOG"] = str(tmp / "cmake.log")
         env["STUB_GIT_LOG"] = str(tmp / "git.log")
+        env["STUB_GIT_HEAD"] = str(tmp / "git-head")
+        pathlib.Path(env["STUB_GIT_HEAD"]).write_text("0" * 39 + "1\n")
         for key in ("LLAMA_CPP_DIR", "LLAMA_CPP_BUILD_DIR", "LLAMA_SERVER_BIN",
                     "MODELS_BUCKET", "MODELS_PREFIX", "ELIZA_SHARED_DIR"):
             env.pop(key, None)
@@ -138,7 +146,8 @@ class InstallLlamaCppTests(unittest.TestCase):
             build_bin.mkdir(parents=True)
             for name in ("llama-server", "llama-cli", "llama-mtmd-cli", "llama-quantize"):
                 path = build_bin / name
-                path.write_text("#!/bin/sh\nprintf 'stub\\n'\n")
+                version = "version: 1 (0000000)" if name == "llama-server" else "stub"
+                path.write_text(f"#!/bin/sh\nprintf '{version}\\n'\n")
                 path.chmod(0o755)
 
     def test_external_llama_server_does_not_skip_the_requested_build(self):
@@ -215,6 +224,34 @@ class InstallLlamaCppTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("pull --ff-only", (tmp / "git.log").read_text())
             self.assertFalse((tmp / "cmake.log").exists())
+
+    def test_unchanged_checkout_with_stale_server_is_rebuilt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            root = self.install_root(tmp)
+            checkout = tmp / "runtime/llama.cpp"
+            self.complete_checkout(checkout)
+            env = self.run_env(tmp, self.stub_tools(tmp))
+            pathlib.Path(env["STUB_GIT_HEAD"]).write_text("c0bdc415ba4e845d6d26dc952148a2be50bd4201\n")
+            result = self.run_installer(root, ["--dir", str(checkout), "--no-update"], env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("does not report source revision", result.stdout)
+            self.assertIn("--build", (tmp / "cmake.log").read_text())
+            self.assertIn("c0bdc41", subprocess.check_output(
+                [str(checkout / "build/bin/llama-server"), "--version"], text=True))
+
+    def test_build_that_still_reports_the_wrong_revision_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            root = self.install_root(tmp)
+            checkout = tmp / "runtime/llama.cpp"
+            self.complete_checkout(checkout)
+            env = self.run_env(tmp, self.stub_tools(tmp))
+            pathlib.Path(env["STUB_GIT_HEAD"]).write_text("c0bdc415ba4e845d6d26dc952148a2be50bd4201\n")
+            env["STUB_SERVER_REVISION"] = "old0000"
+            result = self.run_installer(root, ["--dir", str(checkout), "--no-update"], env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Built llama-server does not report source revision", result.stderr)
 
     def test_clean_rebuild_removes_the_existing_build_even_with_no_update(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -397,7 +397,9 @@ class HostRecipe:
             return Issue("llamacpp", f"Cannot inspect source revision: {(revision.stderr or revision.stdout).strip()}")
         version = self.command([str(binary), "--version"], timeout=10)
         if version.returncode or revision.stdout.strip()[:7] not in (version.stdout + version.stderr):
-            return Issue("llamacpp", f"llama-server does not match source revision {revision.stdout.strip()}", "llamacpp")
+            output = (version.stdout + version.stderr).strip() or "no version output"
+            return Issue("llamacpp", f"llama-server does not match source revision {revision.stdout.strip()} "
+                         f"(reported: {output})", "llamacpp")
         return None
 
     def static_issues(self) -> list[Issue]:
@@ -796,7 +798,7 @@ class HostRecipe:
                                  if isinstance(part, dict) and part.get("name") == "training"), {})
                 print(f"  Slurm: {safe_endpoint(host.get('rest_url', ''))} | training memory: {training.get('memory_mb', 'unknown')} MiB")
         for name, variable, packages in (
-            ("STT", "STT_VENV", ("faster-whisper", "ctranslate2")),
+            ("STT", "STT_VENV", ("faster-whisper", "ctranslate2", "av")),
             ("TTS", "TTS_VENV", ("piper-tts",)),
             ("Vocode", "VOCODE_VENV", ("vocode",)),
         ):
