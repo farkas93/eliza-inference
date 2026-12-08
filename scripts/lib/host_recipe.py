@@ -277,6 +277,11 @@ class HostRecipe:
             python = Path(self.env.get(venv) or self.root / (".venvs/" + component)) / "bin/python"
         if not python.is_file():
             return Issue(component, f"Runtime interpreter is missing: {python}", action)
+        if component == "base":
+            candidates = (python.parent / "hf", python.parent / "huggingface-cli")
+            if not any(path.is_file() and os.access(path, os.X_OK)
+                       and self.command([str(path), "--help"], timeout=30).returncode == 0 for path in candidates):
+                return Issue(component, "Hugging Face download CLI is missing or unusable in the base runtime", action)
         result = self.command([str(python), "-c", "; ".join("import " + module for module in modules)], timeout=30)
         if result.returncode:
             return Issue(component, f"Runtime imports failed: {(result.stderr or result.stdout).strip()}", action)
@@ -328,6 +333,16 @@ class HostRecipe:
         if not path.is_file() or path.stat().st_size == 0:
             return Issue(component, f"Required model file is missing or empty: {path}", action)
         return None
+
+    def refresh_user_tools_path(self) -> None:
+        """Use a freshly bootstrapped uv in this reconciliation process."""
+        if shutil.which("uv", path=self.env.get("PATH")):
+            return
+        home = Path(self.env.get("HOME") or str(Path.home()))
+        candidates = (home / ".local/bin", home / ".cargo/bin")
+        paths = [str(path) for path in candidates if (path / "uv").is_file() and os.access(path / "uv", os.X_OK)]
+        if paths:
+            self.env["PATH"] = os.pathsep.join([*paths, self.env.get("PATH", "")])
 
     def cli_issue(self) -> Issue | None:
         for path in (self.root / "eliza-cli/main.py", self.root / "eliza-cli/requirements.txt"):
@@ -668,6 +683,7 @@ class HostRecipe:
         if "prerequisites" in actions:
             if not self.execute(["setup", "prerequisites"]):
                 return 1
+            self.refresh_user_tools_path()
             issues = self.static_issues()
             blocked = [issue for issue in issues if (not issue.action and issue.component != "cli") or issue.action in {
                 "prerequisites", "control-install", "control-upgrade", "control-refresh"}]

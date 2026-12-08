@@ -79,6 +79,23 @@ else
   echo "Skipping STT dependency install (--no-install)."
 fi
 
+verify_stt_imports() {
+  "$STT_VENV/bin/python" -c 'import fastapi, uvicorn, multipart, faster_whisper'
+}
+
+if ! verify_stt_imports; then
+  if [[ "$INSTALL_BACKEND" != "true" ]]; then
+    echo "STT runtime imports failed: $STT_VENV" >&2
+    exit 1
+  fi
+  echo "Repairing incomplete STT runtime packages"
+  uv pip install --python "$STT_VENV/bin/python" --reinstall -r "$ROOT_DIR/configs/runtime/stt.requirements.txt"
+  if ! verify_stt_imports; then
+    echo "STT runtime imports still fail after repair: $STT_VENV" >&2
+    exit 1
+  fi
+fi
+
 if [[ "$DOWNLOAD_MODEL" == "true" ]]; then
   "$ROOT_DIR/scripts/download-models" stt --profile "$PROFILE"
 else

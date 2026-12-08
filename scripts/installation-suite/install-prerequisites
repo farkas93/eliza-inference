@@ -82,4 +82,24 @@ mkdir -p "$ELIZA_VENV_DIR"
 ensure_venv "$BASE_VENV"
 uv pip install --python "$BASE_VENV/bin/python" -r "$ROOT_DIR/configs/runtime/base.requirements.txt"
 
+verify_base_runtime() {
+  local cli
+  "$BASE_VENV/bin/python" -c 'import huggingface_hub, openai, packaging, websockets' >/dev/null 2>&1 || return 1
+  for cli in "$BASE_VENV/bin/hf" "$BASE_VENV/bin/huggingface-cli"; do
+    if [[ -x "$cli" ]] && "$cli" --help >/dev/null 2>&1; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+if ! verify_base_runtime; then
+  echo "Repairing incomplete base runtime packages"
+  uv pip install --python "$BASE_VENV/bin/python" --reinstall -r "$ROOT_DIR/configs/runtime/base.requirements.txt"
+  if ! verify_base_runtime; then
+    echo "Base runtime verification failed after repair: $BASE_VENV" >&2
+    exit 1
+  fi
+fi
+
 echo "Base Python environment ready."

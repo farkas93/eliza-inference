@@ -75,6 +75,9 @@ profile = "tts/test"
         (venv / "bin").mkdir(parents=True)
         (venv / "bin/python").symlink_to(sys.executable)
         env[name] = str(venv)
+    hf = Path(env["BASE_VENV"]) / "bin/hf"
+    hf.write_text("#!/bin/sh\nexit 0\n")
+    hf.chmod(0o755)
     control_python = root / ".venvs/control/bin/python"
     control_python.parent.mkdir(parents=True)
     control_python.symlink_to(sys.executable)
@@ -212,6 +215,28 @@ def test_incompatible_stt_version_is_reported_against_recipe(machine):
     issues = recipe.static_issues()
     assert any(issue.component == "stt" and issue.action == "install:stt"
                and "faster-whisper>=1.1.1" in issue.detail for issue in issues)
+
+
+def test_broken_hugging_face_cli_is_not_treated_as_ready(machine):
+    recipe, _, _ = machine
+    hf = Path(recipe.env["BASE_VENV"]) / "bin/hf"
+    hf.write_text("#!/bin/sh\nexit 1\n")
+    issue = recipe.package_issue("base", "BASE_VENV", ("huggingface_hub", "openai", "websockets"), "prerequisites")
+    assert issue.action == "prerequisites"
+    assert "missing or unusable" in issue.detail
+
+
+def test_reconcile_can_use_a_newly_bootstrapped_uv_without_a_new_shell(machine, tmp_path, monkeypatch):
+    recipe, _, _ = machine
+    home = tmp_path / "new-home"
+    uv = home / ".local/bin/uv"
+    uv.parent.mkdir(parents=True)
+    uv.write_text("#!/bin/sh\nexit 0\n")
+    uv.chmod(0o755)
+    recipe.env.update(HOME=str(home), PATH="/usr/bin:/bin")
+    monkeypatch.setattr("scripts.lib.host_recipe.shutil.which", lambda name, **kwargs: None)
+    recipe.refresh_user_tools_path()
+    assert recipe.env["PATH"].split(os.pathsep)[0] == str(uv.parent)
 
 
 def test_training_mode_does_not_install_or_start_inference(machine, monkeypatch, capsys):
