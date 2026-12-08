@@ -49,14 +49,20 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --dir)
+      previous_default="$LLAMA_CPP_DIR/build"
       LLAMA_CPP_DIR="${2:-}"
-      BUILD_DIR="${LLAMA_CPP_BUILD_DIR:-$LLAMA_CPP_DIR/build}"
+      if [[ "$BUILD_DIR" == "$previous_default" ]]; then
+        BUILD_DIR="$LLAMA_CPP_DIR/build"
+      fi
       shift 2
       ;;
     --shared)
       SHARED_CHECKOUT="true"
+      previous_default="$LLAMA_CPP_DIR/build"
       LLAMA_CPP_DIR="$SHARED_ROOT/llama.cpp"
-      BUILD_DIR="${LLAMA_CPP_BUILD_DIR:-$LLAMA_CPP_DIR/build}"
+      if [[ "$BUILD_DIR" == "$previous_default" ]]; then
+        BUILD_DIR="$LLAMA_CPP_DIR/build"
+      fi
       shift
       ;;
     -h|--help)

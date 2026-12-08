@@ -37,8 +37,17 @@ stack_config() {
   fi
 }
 
+service_rows="$(stack_config services --config "$CONFIG_PATH")"
+failures=0
 while IFS=$'\t' read -r service profile _; do
   [[ -z "$service" ]] && continue
   echo "Smoke testing $service ($profile)"
-  "$ROOT_DIR/scripts/smoke-test" "$service" --profile "$profile"
-done < <(stack_config services --config "$CONFIG_PATH")
+  if ! "$ROOT_DIR/scripts/smoke-test" "$service" --profile "$profile"; then
+    echo "[failed] $service ($profile)" >&2
+    failures=$((failures + 1))
+  fi
+done <<< "$service_rows"
+if [[ "$failures" -gt 0 ]]; then
+  echo "Stack verification failed for $failures service(s)." >&2
+  exit 1
+fi

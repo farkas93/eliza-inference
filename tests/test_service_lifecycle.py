@@ -3,15 +3,20 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import shlex
+import shutil
 import subprocess
 import tempfile
 import textwrap
 import unittest
 
+from scripts.lib.environment import EnvironmentManager
+
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parents[1]
 START = ROOT_DIR / "scripts" / "start"
 RESTART = ROOT_DIR / "scripts" / "restart"
+STOP = ROOT_DIR / "scripts" / "stop"
 
 
 class ServiceLifecycleTest(unittest.TestCase):
@@ -42,6 +47,9 @@ class ServiceLifecycleTest(unittest.TestCase):
                 case "$command_name" in
                   has-session) [[ -f "$marker" ]] ;;
                   new-session)
+                    if [[ -n "${ELIZA_ENVIRONMENT_LOCK_FD:-}" && -e "/proc/$$/fd/$ELIZA_ENVIRONMENT_LOCK_FD" ]]; then
+                      touch "$FAKE_TMUX_DIR/lock-leaked"
+                    fi
                     if [[ "${FAKE_TMUX_FAIL_NEW:-false}" != "true" ]]; then
                       touch "$marker"
                     fi
@@ -65,6 +73,7 @@ class ServiceLifecycleTest(unittest.TestCase):
                 "FAKE_TMUX_ARGS": str(self.temp_path / "tmux-args"),
                 "LOG_DIR": str(self.temp_path / "logs"),
                 "RUNTIME_STATE_FILE": str(self.state_path),
+                "ELIZA_ENVIRONMENT_STATE": str(self.temp_path / "environment.json"),
                 "START_LIVENESS_DELAY_SECONDS": "0",
             }
         )
@@ -109,6 +118,25 @@ class ServiceLifecycleTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.load_state()["eliza-small"], second)
 
+    def test_stop_cannot_race_a_lifecycle_operation(self) -> None:
+        profile = "small/gemma4-e4b-q4-llamacpp-128k"
+        self.assertEqual(self.run_command(START, profile).returncode, 0)
+        manager = EnvironmentManager(ROOT_DIR, state_path=pathlib.Path(self.env["ELIZA_ENVIRONMENT_STATE"]))
+        with manager.lock():
+            result = self.run_command(STOP, profile)
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("Another host environment operation", result.stderr)
+        self.assertTrue((self.temp_path / "eliza-small").exists())
+
+    def test_restart_in_failed_mode_does_not_stop_the_existing_service(self) -> None:
+        profile = "small/gemma4-e4b-q4-llamacpp-128k"
+        self.assertEqual(self.run_command(START, profile).returncode, 0)
+        pathlib.Path(self.env["ELIZA_ENVIRONMENT_STATE"]).write_text(
+            json.dumps({"version": 1, "phase": "failed", "restore": []}))
+        result = self.run_command(RESTART, profile)
+        self.assertEqual(result.returncode, 3)
+        self.assertTrue((self.temp_path / "eliza-small").exists())
+
     def test_start_records_canonical_profile_for_alias(self) -> None:
         result = self.run_command(START, "small/gemma4-e2b-fast")
 
@@ -117,6 +145,59 @@ class ServiceLifecycleTest(unittest.TestCase):
             self.load_state()["eliza-small"],
             "small/gemma4-e2b-q4-llamacpp-8k",
         )
+        recipe = json.loads((self.temp_path / "service_recipes.json").read_text())
+        self.assertEqual(recipe["services"]["eliza-small"]["profile"], "small/gemma4-e2b-q4-llamacpp-8k")
+        self.assertEqual(len(recipe["services"]["eliza-small"]["fingerprint"]), 64)
+
+    def test_small_service_receives_the_current_host_environment(self) -> None:
+        self.env["MODEL_HOME"] = str(self.temp_path / "current-models")
+        self.env["ELIZA_SMALL_PORT"] = "9123"
+        result = self.run_command(START, "small/gemma4-e4b-q4-llamacpp-128k")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = (self.temp_path / "tmux-args").read_text()
+        self.assertIn("MODEL_HOME=" + self.env["MODEL_HOME"], args)
+        self.assertIn("ELIZA_SMALL_PORT=9123", args)
+        self.assertFalse((self.temp_path / "lock-leaked").exists())
+
+    def test_stt_launch_uses_current_environment_even_with_stale_tmux_server(self) -> None:
+        root = self.temp_path / "repo with spaces"
+        (root / "scripts/lib").mkdir(parents=True)
+        (root / "configs/profiles/stt").mkdir(parents=True)
+        (root / "services/stt").mkdir(parents=True)
+        for relative in ("scripts/start", "scripts/lib/common.sh", "scripts/lib/environment.py",
+                         "scripts/lib/runtime_state.py", "scripts/lib/slurm_access.py", "scripts/lib/slurm_admin.py",
+                         "scripts/lib/service_recipe_state.py"):
+            shutil.copy2(ROOT_DIR / relative, root / relative)
+        (root / "configs/profiles/stt/test.env").write_text(
+            'SERVICE_NAME="stt"\nBACKEND="faster-whisper"\nMODEL_DIR="$MODEL_HOME/stt"\n'
+            'PORT="${STT_PORT:-8011}"\n')
+        output = self.temp_path / "service-env"
+        launcher = root / "services/stt/start.sh"
+        launcher.write_text('#!/bin/bash\nprintf "%s|%s|%s" "$MODEL_DIR" "$PORT" "$STT_VENV" > '
+                            + shlex.quote(str(output)) + "\n")
+        launcher.chmod(0o755)
+        (root / "services/stt/app.py").write_text("server source")
+        tmux = self.bin_dir / "tmux"
+        tmux.write_text('''#!/bin/bash
+set -eu
+case "$1" in
+  has-session) [[ -f "$FAKE_TMUX_DIR/eliza-stt" ]] ;;
+  new-session)
+    touch "$FAKE_TMUX_DIR/eliza-stt"
+    command="${@: -1}"
+    env -i HOME="$HOME" PATH="/usr/bin:/bin" bash -c "$command"
+    ;;
+  kill-session) rm -f "$FAKE_TMUX_DIR/eliza-stt" ;;
+esac
+''')
+        tmux.chmod(0o755)
+        env = dict(self.env, ELIZA_HOST="unit-test", MODEL_HOME=str(self.temp_path / "current models"),
+                   STT_PORT="9123", STT_VENV=str(self.temp_path / "current stt"))
+        result = subprocess.run([str(root / "scripts/start"), "stt", "--profile", "stt/test"],
+                                cwd=root, env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output.read_text(),
+                         f'{self.temp_path / "current models/stt"}|9123|{self.temp_path / "current stt"}')
 
     def test_failed_launch_does_not_record_profile(self) -> None:
         self.env["FAKE_TMUX_FAIL_NEW"] = "true"

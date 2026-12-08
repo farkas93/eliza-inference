@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import logging
 import os
 import secrets
@@ -20,6 +21,9 @@ app = FastAPI(
 logger = logging.getLogger("control-daemon")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+# Capture at process startup: reading the file on each request would incorrectly
+# make an old process appear current immediately after a git pull.
+CONTROL_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 CONTROL_START_TIMEOUT_SECONDS = int(os.environ.get("CONTROL_START_TIMEOUT_SECONDS", "1200"))
 CONTROL_STOP_TIMEOUT_SECONDS = int(os.environ.get("CONTROL_STOP_TIMEOUT_SECONDS", "180"))
 CONTROL_STATUS_TIMEOUT_SECONDS = int(os.environ.get("CONTROL_STATUS_TIMEOUT_SECONDS", "30"))
@@ -112,7 +116,8 @@ def _run_lifecycle_operation(
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    return {"status": "ok", "service": "control-daemon", "root_dir": str(ROOT_DIR)}
+    return {"status": "ok", "service": "control-daemon", "root_dir": str(ROOT_DIR),
+            "source_sha256": CONTROL_SOURCE_SHA256}
 
 
 @app.get("/status")

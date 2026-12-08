@@ -1,8 +1,7 @@
-"""Rootless view of what the Slurm job account can reach in a llama.cpp checkout.
+"""Check what the Slurm job account can reach in a llama.cpp checkout.
 
-The control daemon runs as the operator account, so its own file permissions say
-nothing about the job account that executes GGUF conversion. This module answers
-the worker's question from mode bits alone: no setuid, no sudo, no ACL queries.
+Mode bits provide an unprivileged setup preflight. Authoritative readiness uses
+the allowlisted helper to test actual worker access, including ACLs, and Git.
 """
 from __future__ import annotations
 
@@ -17,6 +16,11 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+
+if __package__:
+    from .slurm_admin import EXPORT_CHECK_CODE
+else:
+    from slurm_admin import EXPORT_CHECK_CODE
 
 NEED_READ = "r"
 NEED_TRAVERSE = "x"
@@ -129,6 +133,24 @@ def worker_git_revision(llama_dir: Path, user: str) -> tuple[str | None, str | N
     return revision, None
 
 
+def worker_export_access(llama_dir: Path, user: str) -> str | None:
+    """Check actual file access as the worker, including ACLs, not mode bits."""
+    try:
+        account = pwd.getpwnam(user)
+        if account.pw_uid == os.geteuid():
+            command = [sys.executable, "-c", EXPORT_CHECK_CODE, str(llama_dir)]
+        else:
+            prefix = shlex.split(os.environ.get(
+                "ELIZA_SLURM_ADMIN_PREFIX", "sudo -n /usr/local/sbin/eliza-slurm-admin"))
+            command = [*prefix, "export-check", str(llama_dir)]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10, check=False)
+    except (KeyError, OSError, subprocess.SubprocessError, ValueError) as exc:
+        return f"Cannot check export files as {user}: {exc}"
+    if result.returncode:
+        return f"Cannot check export files as {user}: {result.stderr.strip() or 'check failed'}"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--llama-dir", required=True, type=Path)
@@ -137,6 +159,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-git", action="store_true")
     args = parser.parse_args(argv)
     report = export_runtime_access(args.llama_dir.expanduser(), args.user)
+    if args.check_git:
+        actual_error = worker_export_access(args.llama_dir.expanduser().resolve(), args.user)
+        report = {"user": args.user, "ok": not actual_error,
+                  "blockers": [actual_error] if actual_error else []}
     if args.check_git and report["ok"]:
         revision, error = worker_git_revision(args.llama_dir.expanduser().resolve(), args.user)
         if error:

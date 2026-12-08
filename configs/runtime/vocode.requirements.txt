@@ -1,0 +1,5 @@
+fastapi>=0.111.0,<0.112.0
+uvicorn[standard]>=0.30.0,<0.31.0
+websockets>=12.0,<13.0
+pydub>=0.25.1
+vocode>=0.1.114a2

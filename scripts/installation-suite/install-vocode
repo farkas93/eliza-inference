@@ -71,12 +71,7 @@ if sys.version_info[:2] > (3, 12):
 print(f"Using Python {sys.version.split()[0]} environment at: {sys.executable}")
 PY
 
-uv pip install --python "$VOCODE_VENV/bin/python" -U \
-  "fastapi>=0.111.0,<0.112.0" \
-  "uvicorn[standard]>=0.30.0,<0.31.0" \
-  "websockets>=12.0,<13.0" \
-  "pydub>=0.25.1" \
-  "vocode>=0.1.114a2"
+uv pip install --python "$VOCODE_VENV/bin/python" -r "$ROOT_DIR/configs/runtime/vocode.requirements.txt"
 
 "$VOCODE_VENV/bin/python" - <<'PY'
 import importlib.metadata as md

@@ -68,24 +68,39 @@ wait_for_health() {
 }
 
 echo "Starting Eliza stack from $CONFIG_PATH"
+service_rows="$(stack_config services --config "$CONFIG_PATH")"
+failures=0
 
 # Start eliza-medium first so it can reserve memory before other services.
 while IFS=$'\t' read -r service profile health_url; do
   [[ -z "$service" ]] && continue
   [[ "$service" != "eliza-medium" ]] && continue
   echo "Starting $service ($profile)"
-  "$ROOT_DIR/scripts/start" "$service" --profile "$profile"
-  wait_for_health "$health_url" "$service"
-done < <(stack_config services --config "$CONFIG_PATH")
+  if ! "$ROOT_DIR/scripts/start" "$service" --profile "$profile"; then
+    echo "[failed] Could not start $service ($profile)" >&2
+    failures=$((failures + 1))
+  elif ! wait_for_health "$health_url" "$service"; then
+    failures=$((failures + 1))
+  fi
+done <<< "$service_rows"
 
 while IFS=$'\t' read -r service profile health_url; do
   [[ -z "$service" ]] && continue
   [[ "$service" == "eliza-medium" ]] && continue
   echo "Starting $service ($profile)"
-  "$ROOT_DIR/scripts/start" "$service" --profile "$profile"
-  wait_for_health "$health_url" "$service"
-done < <(stack_config services --config "$CONFIG_PATH")
+  if ! "$ROOT_DIR/scripts/start" "$service" --profile "$profile"; then
+    echo "[failed] Could not start $service ($profile)" >&2
+    failures=$((failures + 1))
+  elif ! wait_for_health "$health_url" "$service"; then
+    failures=$((failures + 1))
+  fi
+done <<< "$service_rows"
 
 echo
-echo "Eliza stack is running."
+if [[ "$failures" -gt 0 ]]; then
+  echo "Eliza stack startup incomplete: $failures service(s) failed." >&2
+else
+  echo "Eliza stack is running."
+fi
 "$ROOT_DIR/scripts/status-stack" --config "${CONFIG_PATH#$ROOT_DIR/}"
+[[ "$failures" -eq 0 ]]

@@ -8,7 +8,7 @@ Handoff context for the Vocode effort is tracked in `next-task.md`.
 
 | Service | Default Runtime | Default Model | Port |
 | --- | --- | --- | ---: |
-| `eliza-medium` | SGLang | `Qwen/Qwen3.8-27B-FP8` | `8001` |
+| `eliza-medium` | llama.cpp | `unsloth/Qwen4-35B-A3B-GGUF` | `8001` |
 | `eliza-small` | llama.cpp | `gemma-4-E4B-it` (128k context) | `8002` |
 | `stt` | faster-whisper | `Systran/faster-whisper-small` CPU int8 | `8011` |
 | `tts` | Piper | `en_US-lessac-medium` | `8012` |
@@ -30,21 +30,14 @@ When overriding, keep in mind that profile readiness checks, downloads, and cach
 ## Quick Start
 
 ```bash
-./install-cli
-./scripts/doctor
-./scripts/setup prerequisites
-./scripts/setup llamacpp
-./scripts/setup sglang
-./scripts/setup stt --profile stt/faster-whisper-small-cpu
-./scripts/setup tts --backend piper --profile tts/piper-lessac
-./scripts/setup vocode
-./scripts/download-models eliza-small
-./scripts/download-models eliza-medium --profile medium/qwen3.8-27b-fp8-sglang-256k
-./scripts/start-stack
-./scripts/smoke-test-stack
+./scripts/setup reconcile
 ```
 
-The default stack is defined in `configs/eliza-stack.toml`.
+The selected host and `configs/eliza-stack.toml` define the desired profiles.
+Setup checks and repairs missing components, reconciles the managed control
+helper, resumes an interrupted inference restore, and performs real service
+smoke tests. Run `./scripts/setup reconcile --check` to inspect without installing
+or starting services. See [the host recipe guide](docs/host-recipe.md).
 
 A second node class is supported: a desktop with an RTX 3090 that serves
 `eliza-medium` only. Set `ELIZA_HOST` (or let hostname/GPU detection pick it)

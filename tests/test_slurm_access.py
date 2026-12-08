@@ -92,6 +92,13 @@ class ExportRuntimeAccessTests(unittest.TestCase):
         self.assertEqual(len(report["blockers"]), 1)
         self.assertIn("llama-quantize", report["blockers"][0])
 
+    def test_actual_worker_probe_checks_readability_and_executability(self):
+        self.assertIsNone(slurm_access.worker_export_access(self.llama, self.owner))
+        (self.llama / "build/bin/llama-quantize").chmod(0o644)
+        error = slurm_access.worker_export_access(self.llama, self.owner)
+        self.assertIn("EXPORT_ACCESS:", error)
+        self.assertIn("llama-quantize", error)
+
     def test_missing_converter_blocks_export(self):
         (self.llama / "convert_hf_to_gguf.py").unlink()
         report = slurm_access.export_runtime_access(self.llama, self.owner)

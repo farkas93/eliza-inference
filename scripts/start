@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Read by the sourced profile helpers.
+# shellcheck disable=SC2034
 COMMAND_NAME="start"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck disable=SC1091
@@ -42,25 +44,36 @@ if [[ ! -x "$SERVICE_DIR/start.sh" ]]; then
   exit 1
 fi
 
+session_args=(env -u ELIZA_ENVIRONMENT_LOCK_FD)
+# tmux's server may predate this shell and otherwise retain stale variables.
+for variable in PATH LD_LIBRARY_PATH MODEL_HOME HF_HOME LLAMA_CACHE LOG_DIR BASE_VENV RUNTIME_STATE_FILE SERVICE_RECIPE_STATE \
+  SERVICE_SUPERVISOR_DIR ELIZA_HOST ELIZA_HOST_CLASS ELIZA_STACK_CONFIG DEFAULT_HOST \
+  ELIZA_MEDIUM_PORT ELIZA_SMALL_PORT STT_PORT TTS_PORT VOCODE_BRIDGE_PORT \
+  STT_VENV TTS_VENV VOCODE_VENV VLLM_VENV SGLANG_VENV PIPER_BIN \
+  ELIZA_MEDIUM_AUTORESTART ELIZA_MEDIUM_RESTART_DELAY_SECONDS \
+  ELIZA_MEDIUM_RESTART_MAX_DELAY_SECONDS ELIZA_MEDIUM_RESTART_RESET_SECONDS \
+  SERVICE_SHUTDOWN_TIMEOUT_SECONDS LLAMA_CPP_DIR LLAMA_CPP_BUILD_DIR LLAMA_SERVER_BIN \
+  LLAMA_MTP_DIR LLAMA_MTP_SERVER_BIN LLAMA_QWEN4_MTP_DIR LLAMA_QWEN4_MTP_SERVER_BIN \
+  CUDA_VISIBLE_DEVICES; do
+  if [[ -v "$variable" ]]; then
+    session_args+=("$variable=${!variable}")
+  fi
+done
 if [[ "$SERVICE" == "eliza-medium" ]]; then
-  session_args=(env)
-  # tmux's server may predate this shell and otherwise retain stale variables.
-  for variable in MODEL_HOME HF_HOME LOG_DIR BASE_VENV RUNTIME_STATE_FILE SERVICE_SUPERVISOR_DIR \
-    ELIZA_HOST ELIZA_STACK_CONFIG \
-    ELIZA_MEDIUM_PORT ELIZA_MEDIUM_AUTORESTART ELIZA_MEDIUM_RESTART_DELAY_SECONDS \
-    ELIZA_MEDIUM_RESTART_MAX_DELAY_SECONDS ELIZA_MEDIUM_RESTART_RESET_SECONDS \
-    SERVICE_SHUTDOWN_TIMEOUT_SECONDS LLAMA_SERVER_BIN LLAMA_MTP_DIR LLAMA_MTP_SERVER_BIN \
-    LLAMA_QWEN4_MTP_DIR LLAMA_QWEN4_MTP_SERVER_BIN; do
-    if [[ -v "$variable" ]]; then
-      session_args+=("$variable=${!variable}")
-    fi
-  done
   session_args+=(bash "$ROOT_DIR/scripts/lib/run-service.sh" "$SERVICE" --profile "$PROFILE")
-  printf -v session_command '%q ' "${session_args[@]}"
-  session_command="exec $session_command"
-  tmux new-session -d -s "$SESSION_NAME" -c "$ROOT_DIR" "$session_command"
 else
-  tmux new-session -d -s "$SESSION_NAME" "bash -lc 'cd \"$ROOT_DIR\" && set -a; [[ -f \"$ROOT_DIR/.env\" ]] && source \"$ROOT_DIR/.env\"; source \"$PROFILE_PATH\"; set +a; exec \"$SERVICE_DIR/start.sh\" 2>&1 | tee -a \"$LOG_FILE\"'"
+  session_script='set -a; [[ -f "$1/.env" ]] && source "$1/.env"; source "$2"; set +a; exec "$3/start.sh" 2>&1 | tee -a "$4"'
+  session_args+=(bash -c "$session_script" eliza-service "$ROOT_DIR" "$PROFILE_PATH" "$SERVICE_DIR" "$LOG_FILE")
+fi
+printf -v session_command '%q ' "${session_args[@]}"
+session_command="exec $session_command"
+if [[ "${ELIZA_ENVIRONMENT_LOCK_FD:-}" =~ ^[0-9]+$ ]]; then
+  # Do not let a newly spawned tmux server or its services retain the host lock
+  # after the initiating lifecycle operation completes.
+  lock_fd="$ELIZA_ENVIRONMENT_LOCK_FD"
+  ( exec {lock_fd}>&-; tmux new-session -d -s "$SESSION_NAME" -c "$ROOT_DIR" "$session_command" )
+else
+  tmux new-session -d -s "$SESSION_NAME" -c "$ROOT_DIR" "$session_command"
 fi
 
 sleep "${START_LIVENESS_DELAY_SECONDS:-1}"
@@ -75,6 +88,13 @@ canonical_profile="${canonical_profile%.env}"
 if ! runtime_state set --state "$RUNTIME_STATE_FILE" --service "$SERVICE" --profile "$canonical_profile"; then
   tmux kill-session -t "$SESSION_NAME" >/dev/null 2>&1 || true
   echo "Failed to record runtime state; stopped $SERVICE to avoid inconsistent state." >&2
+  exit 1
+fi
+if ! "$(service_control_python)" "$ROOT_DIR/scripts/lib/service_recipe_state.py" record \
+    --state "$SERVICE_RECIPE_STATE" --root "$ROOT_DIR" --service "$SERVICE" --profile "$canonical_profile"; then
+  runtime_state clear --state "$RUNTIME_STATE_FILE" --service "$SERVICE" >/dev/null 2>&1 || true
+  tmux kill-session -t "$SESSION_NAME" >/dev/null 2>&1 || true
+  echo "Failed to record the service recipe; stopped $SERVICE to avoid inconsistent state." >&2
   exit 1
 fi
 

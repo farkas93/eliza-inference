@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import hashlib
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Annotated
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 app = FastAPI(title="Eliza STT", version="0.1.0")
+SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 @app.get("/health")
@@ -17,6 +19,7 @@ def health() -> dict[str, str]:
         "status": "ok",
         "backend": os.environ.get("BACKEND", "faster-whisper"),
         "model": os.environ.get("MODEL_NAME", os.environ.get("MODEL_ID", "unknown")),
+        "source_sha256": SOURCE_SHA256,
     }
 
 

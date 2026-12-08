@@ -7,6 +7,7 @@ CLI_REQUIREMENTS="$ROOT_DIR/eliza-cli/requirements.txt"
 BIN_DIR="${ELIZA_CLI_BIN_DIR:-$HOME/.local/bin}"
 BIN_PATH="$BIN_DIR/eliza-cli"
 AUTO_SHELL_RC="true"
+INSTALL_COMPLETIONS="true"
 
 print_help() {
   cat <<USAGE
@@ -16,6 +17,7 @@ Installs a PATH-based eliza-cli launcher under ~/.local/bin.
 
 Options:
   --no-shell-rc   Do not edit shell rc files.
+  --no-completion Do not install or replace shell completion files.
   -h, --help      Show this help message.
 USAGE
 }
@@ -24,6 +26,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-shell-rc)
       AUTO_SHELL_RC="false"
+      shift
+      ;;
+    --no-completion)
+      INSTALL_COMPLETIONS="false"
       shift
       ;;
     -h|--help)
@@ -73,10 +79,10 @@ add_path_block() {
 
   {
     printf "\n%s\n" "$begin"
-    printf "if [ -d \"$HOME/.local/bin\" ]; then\n"
-    printf "  case \":$PATH:\" in\n"
-    printf "    *:\"$HOME/.local/bin\":*) ;;\n"
-    printf "    *) export PATH=\"$HOME/.local/bin:$PATH\" ;;\n"
+    printf 'if [ -d "$HOME/.local/bin" ]; then\n'
+    printf '  case ":$PATH:" in\n'
+    printf '    *:"$HOME/.local/bin":*) ;;\n'
+    printf '    *) export PATH="$HOME/.local/bin:$PATH" ;;\n'
     printf "  esac\n"
     printf "fi\n"
     printf "%s\n" "$end"
@@ -162,6 +168,15 @@ if [[ ! -f "$CLI_REQUIREMENTS" ]]; then
   exit 1
 fi
 
+if [[ -L "$BIN_PATH" || ( -e "$BIN_PATH" && ! -f "$BIN_PATH" ) ]]; then
+  echo "Preserving unmanaged CLI launcher: $BIN_PATH" >&2
+  exit 1
+fi
+if [[ -f "$BIN_PATH" ]] && { ! grep -Fq -- "$CLI_MAIN" "$BIN_PATH" || ! grep -Fq -- "$CLI_REQUIREMENTS" "$BIN_PATH"; }; then
+  echo "Preserving CLI launcher from another checkout or an unmanaged source: $BIN_PATH" >&2
+  exit 1
+fi
+
 install_uv
 mkdir -p "$BIN_DIR"
 
@@ -177,13 +192,17 @@ echo "Installed launcher: $BIN_PATH"
 if [[ "$AUTO_SHELL_RC" == "true" ]]; then
   add_path_block "$HOME/.bashrc"
   add_path_block "$HOME/.zshrc"
-  add_bash_completion_block "$HOME/.bashrc"
-  add_zsh_fpath_block "$HOME/.zshrc"
+  if [[ "$INSTALL_COMPLETIONS" == "true" ]]; then
+    add_bash_completion_block "$HOME/.bashrc"
+    add_zsh_fpath_block "$HOME/.zshrc"
+  fi
 fi
 
 export PATH="$BIN_DIR:$PATH"
 
-install_completions
+if [[ "$INSTALL_COMPLETIONS" == "true" ]]; then
+  install_completions
+fi
 
 if "$BIN_PATH" list >/dev/null 2>&1; then
   echo "eliza-cli installation verified."

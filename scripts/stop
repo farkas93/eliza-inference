@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Read by the sourced profile helpers.
+# shellcheck disable=SC2034
 COMMAND_NAME="stop"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck disable=SC1091
 source "$ROOT_DIR/scripts/lib/common.sh"
 load_env
+# Stopping must not race a host transition or recipe reconciliation. A parent
+# lifecycle operation passes its already-held descriptor through to this script.
+if ! "$(service_control_python)" "$ROOT_DIR/scripts/lib/environment.py" lock-owned; then
+  exec "$(service_control_python)" "$ROOT_DIR/scripts/lib/environment.py" guard-stop -- "$ROOT_DIR/scripts/stop" "$@"
+fi
 parse_service_profile "$@"
 
 # restart passes the NEW profile to stop; backend cleanup must use the OLD one.
@@ -13,6 +20,8 @@ live_profile="$(runtime_state get --state "$RUNTIME_STATE_FILE" --service "$SERV
 if [[ -n "$live_profile" ]]; then
   live_profile_path="$(resolve_profile_path "$live_profile" || true)"
   if [[ -n "$live_profile_path" ]]; then
+    # Read by the sourced profile helpers.
+    # shellcheck disable=SC2034
     PROFILE="$live_profile"
     PROFILE_PATH="$live_profile_path"
   fi
@@ -42,3 +51,5 @@ if [[ -n "${PROFILE_PATH:-}" && -f "$PROFILE_PATH" ]]; then
 fi
 
 runtime_state clear --state "$RUNTIME_STATE_FILE" --service "$SERVICE"
+"$(service_control_python)" "$ROOT_DIR/scripts/lib/service_recipe_state.py" clear \
+  --state "$SERVICE_RECIPE_STATE" --root "$ROOT_DIR" --service "$SERVICE"

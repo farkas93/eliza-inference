@@ -11,6 +11,7 @@ Usage: ./scripts/setup <command> [args]
 Commands:
   prerequisites           Install base prerequisites and .venvs/base
   control [options]       Install host control, on-demand Slurm and isolated training runtime
+  reconcile [--check]     Reconcile the selected host and stack recipe; inspect only with --check
   llamacpp [options]      Build/install llama.cpp CUDA binaries
   sglang [options]        Install SGLang runtime and verify GPU stack
   ds4 [options]           Build/install ds4 from source
@@ -24,6 +25,8 @@ Commands:
 
 Examples:
   ./scripts/setup prerequisites
+  ./scripts/setup reconcile
+  ./scripts/setup reconcile --check
   ./scripts/setup llamacpp --clean
   ./scripts/setup llamacpp --qwen-mtp
   ./scripts/setup llamacpp --qwen4-mtp
@@ -45,6 +48,10 @@ if [[ $# -eq 0 ]]; then
 fi
 
 case "$1" in
+  reconcile)
+    shift
+    exec bash "$SUITE_DIR/reconcile-host" "$@"
+    ;;
   control)
     shift
     exec "$SUITE_DIR/install-control-daemon" "$@"

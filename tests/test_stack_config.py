@@ -48,20 +48,6 @@ class StackConfigTest(unittest.TestCase):
             service["name"]: service["profile"] for service in self.config.get("services", [])
         }
         common_script = (ROOT_DIR / "scripts" / "lib" / "common.sh").read_text(encoding="utf-8")
-        clean_system = (ROOT_DIR / "scripts" / "installation-suite" / "setup-clean-system").read_text(
-            encoding="utf-8"
-        )
-
-        for service_name, variable_name in (
-            ("eliza-medium", "MEDIUM_PROFILE"),
-            ("eliza-small", "SMALL_PROFILE"),
-            ("stt", "STT_PROFILE"),
-            ("tts", "TTS_PROFILE"),
-        ):
-            profile = services[service_name]
-            with self.subTest(service=service_name):
-                self.assertIn(f'{variable_name}="{profile}"', clean_system)
-
         self.assertIn(
             f'eliza-medium) PROFILE="{services["eliza-medium"]}"',
             common_script,

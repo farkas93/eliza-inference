@@ -18,12 +18,15 @@ from urllib.request import urlopen
 
 if __package__:
     from .runtime_state import save_state
-    from .slurm_access import export_runtime_access, worker_git_revision
+    from .slurm_access import export_runtime_access, worker_export_access, worker_git_revision
 else:
     from runtime_state import save_state
-    from slurm_access import export_runtime_access, worker_git_revision
+    from slurm_access import export_runtime_access, worker_export_access, worker_git_revision
 
 SERVICES = ("stt", "tts", "eliza-small", "eliza-medium", "vocode-bridge", "voice-assistant")
+# Reserve GPU memory for the larger model before starting smaller services,
+# matching start-stack. A failed service must not prevent independent restores.
+RESTORE_ORDER = ("eliza-medium", "eliza-small", "stt", "tts", "vocode-bridge", "voice-assistant")
 LOCK_FD_ENV = "ELIZA_ENVIRONMENT_LOCK_FD"
 
 
@@ -68,6 +71,14 @@ class EnvironmentManager:
 
     @contextmanager
     def lock(self):
+        if self.inherited_lock():
+            previous = self.fd
+            self.fd = int(os.environ[LOCK_FD_ENV])
+            try:
+                yield
+            finally:
+                self.fd = previous
+            return
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
         with self.lock_path.open("a+") as handle:
             try:
@@ -86,11 +97,16 @@ class EnvironmentManager:
             fd = int(os.environ[LOCK_FD_ENV])
             stat = os.fstat(fd)
             expected = self.lock_path.stat()
-            return (stat.st_dev, stat.st_ino) == (expected.st_dev, expected.st_ino)
+            if (stat.st_dev, stat.st_ino) != (expected.st_dev, expected.st_ino):
+                return False
+            # A matching descriptor alone is not enough: ensure it owns the
+            # lock before allowing a nested lifecycle operation to reuse it.
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
         except (KeyError, ValueError, OSError):
             return False
 
-    def run(self, args: list[str], *, check: bool = True, admin: bool = False, timeout=None):
+    def run(self, args: list[str], *, check: bool = True, admin: bool = False, timeout=None, capture: bool = True):
         env = os.environ.copy()
         fds = ()
         if self.fd is not None:
@@ -98,11 +114,12 @@ class EnvironmentManager:
             fds = (self.fd,)
         result = subprocess.run(
             (self.admin if admin else []) + args, cwd=self.root,
-            env=env, pass_fds=fds, capture_output=True, text=True,
+            env=env, pass_fds=fds, capture_output=capture, text=True,
             timeout=self.timeout if timeout is None else timeout,
         )
         if check and result.returncode:
-            raise EnvironmentError(f"{shlex.join(args)} failed: {result.stderr.strip()}")
+            detail = result.stderr.strip() if capture and result.stderr else "see output above"
+            raise EnvironmentError(f"{shlex.join(args)} failed: {detail}")
         return result
 
     def unit_active(self, unit: str, *, user: bool = False) -> bool:
@@ -133,6 +150,8 @@ class EnvironmentManager:
                 if not profile:
                     raise EnvironmentError(f"Running {service} has no recorded profile")
                 result.append({"service": service, "profile": profile})
+            elif self.unit_active(self.session(service) + ".service", user=True):
+                raise EnvironmentError(f"Active {service} unit has no managed session to snapshot")
         return result
 
     def blocking_gpu_processes(self, services):
@@ -200,6 +219,13 @@ class EnvironmentManager:
             sys.stderr.write(result.stderr)
             return result.returncode
 
+    def guard_stop(self, command: list[str]) -> int:
+        with self.lock():
+            result = self.run(command, check=False)
+            sys.stdout.write(result.stdout)
+            sys.stderr.write(result.stderr)
+            return result.returncode
+
     def switch(self, target: str) -> dict:
         with self.lock():
             state = self.state()
@@ -233,6 +259,102 @@ class EnvironmentManager:
                 state.update(phase="training", target="training")
                 self.save(state)
                 raise
+            except Exception as exc:
+                state.update(phase="failed", error=str(exc))
+                self.save(state)
+                raise
+
+    def refresh_control(self) -> dict:
+        """Reload the user daemon without touching scheduler or inference state."""
+        with self.lock():
+            state = self.state()
+            if state["phase"] in {"switching_to_training", "switching_to_inference"}:
+                raise EnvironmentBusy("Resolve the incomplete environment transition before restarting control")
+            self.run(["systemctl", "--user", "restart", "eliza-control-daemon.service"])
+            return state
+
+    def refresh_control_runtime(self) -> dict:
+        """Repair control's Python environment and reload it under the lifecycle lock."""
+        with self.lock():
+            state = self.state()
+            if state["phase"] in {"switching_to_training", "switching_to_inference"}:
+                raise EnvironmentBusy("Resolve the incomplete environment transition before updating control")
+            unit = "eliza-control-daemon.service"
+            self.run(["systemctl", "--user", "stop", unit])
+            try:
+                self.run([str(self.root / "scripts/installation-suite/install-control-daemon"), "--runtime-only"],
+                         timeout=1800, capture=False)
+            except Exception:
+                # Keep the control endpoint available for diagnosis when possible.
+                try:
+                    self.run(["systemctl", "--user", "start", unit], check=False)
+                except (OSError, subprocess.SubprocessError) as restart_error:
+                    print(f"Control restart also failed: {restart_error}", file=sys.stderr)
+                raise
+            self.run(["systemctl", "--user", "start", unit])
+            return state
+
+    def rebuild_llamacpp(self, *, shared: bool = False) -> dict:
+        """Rebuild under the lifecycle lock, preserving the exact restore snapshot."""
+        with self.lock():
+            state = self.state()
+            if state["phase"] == "inference":
+                self.verify("inference")
+                state["restore"] = self.snapshot()
+            elif state["phase"] == "failed" and state.get("target") == "inference":
+                self.verify("inference")
+                expected = {entry["service"]: entry["profile"] for entry in state["restore"]}
+                for entry in self.snapshot():
+                    if expected.get(entry["service"]) != entry["profile"]:
+                        raise EnvironmentError(f"Unexpected running inference profile for {entry['service']}")
+            else:
+                raise EnvironmentBusy("llama.cpp reconciliation requires inference mode or an interrupted inference restore")
+            state.update(phase="switching_to_inference", target="inference")
+            state.pop("error", None)
+            self.save(state)
+            try:
+                print("[reconcile] Pausing the saved inference services for llama.cpp setup", flush=True)
+                self.stop_inference()
+                args = [str(self.root / "scripts/setup"), "llamacpp", "--no-update"]
+                if shared:
+                    args.append("--shared")
+                self.run(args, timeout=7200, capture=False)
+                print("[reconcile] Restoring the saved inference services", flush=True)
+                self.enter_inference(state)
+                state.update(phase="inference")
+                self.save(state)
+                return state
+            except Exception as exc:
+                state.update(phase="failed", error=str(exc))
+                self.save(state)
+                raise
+
+    def refresh_service(self, service: str, profile: str) -> dict:
+        """Reload one managed service while preserving the running snapshot."""
+        if service not in SERVICES or not profile:
+            raise EnvironmentError("Invalid service or profile for reconciliation")
+        with self.lock():
+            state = self.state()
+            if state["phase"] != "inference":
+                raise EnvironmentBusy("Service reconciliation requires inference mode")
+            self.verify("inference")
+            live = self.snapshot()
+            selected = next((entry for entry in live if entry["service"] == service), None)
+            if not selected or selected["profile"] != profile:
+                raise EnvironmentError(f"Running {service} does not match the requested profile {profile}")
+            state.update(phase="switching_to_inference", target="inference", restore=live)
+            state.pop("error", None)
+            self.save(state)
+            try:
+                unit = self.session(service) + ".service"
+                if self.unit_active(unit, user=True):
+                    self.run(["systemctl", "--user", "stop", unit])
+                self.run([str(self.root / "scripts/stop"), service, "--profile", profile])
+                self.run([str(self.root / "scripts/start"), service, "--profile", profile])
+                self.wait_inference_ready(service, profile)
+                state.update(phase="inference")
+                self.save(state)
+                return state
             except Exception as exc:
                 state.update(phase="failed", error=str(exc))
                 self.save(state)
@@ -302,6 +424,9 @@ class EnvironmentManager:
             result["llama_cpp_converter_available"] = (llama_dir / "convert_hf_to_gguf.py").is_file()
             quantizer = llama_dir / "build/bin/llama-quantize"
             result["llama_cpp_quantizer_available"] = quantizer.is_file() and os.access(quantizer, os.X_OK)
+            actual_error = worker_export_access(llama_dir.resolve(), user)
+            access = {"user": user, "ok": not actual_error,
+                      "blockers": [actual_error] if actual_error else []}
         if build_dir != llama_dir / "build":
             access["blockers"].append(
                 f"LLAMA_CPP_BUILD_DIR={build_dir} is ignored by the exporter, which uses {llama_dir / 'build'}")
@@ -318,7 +443,7 @@ class EnvironmentManager:
         result["llama_cpp_worker_ready"] = bool(access["ok"])
         return result
 
-    def enter_training(self, state: dict):
+    def stop_inference(self):
         for service in reversed(SERVICES):
             unit = self.session(service) + ".service"
             if self.unit_active(unit, user=True):
@@ -328,6 +453,9 @@ class EnvironmentManager:
         if any(self.running(service) for service in SERVICES):
             raise EnvironmentError("Inference sessions remain after shutdown")
         self.wait_gpu_release()
+
+    def enter_training(self, state: dict):
+        self.stop_inference()
         for unit in self.units[:-1]:
             self.run(["systemctl", "start", unit], admin=True)
         self.partition_state("UP")
@@ -384,11 +512,28 @@ class EnvironmentManager:
                 raise EnvironmentError(f"Unexpected running inference profile for {entry['service']}: {entry['profile']}")
         running = {entry["service"] for entry in live}
         self.wait_gpu_release(running)
-        for entry in state["restore"]:
+        failures = []
+        ordered = sorted(state["restore"], key=lambda entry: RESTORE_ORDER.index(entry["service"]))
+        for entry in ordered:
             service, profile = entry["service"], entry["profile"]
-            if service not in running or not self.running(service):
-                self.run([str(self.root / "scripts/start"), service, "--profile", profile])
-            self.wait_inference_ready(service, profile)
+            try:
+                was_running = service in running and self.running(service)
+                if not was_running:
+                    self.run([str(self.root / "scripts/start"), service, "--profile", profile])
+                try:
+                    self.wait_inference_ready(service, profile)
+                except EnvironmentError:
+                    if not was_running or not self.running(service):
+                        raise
+                    # A previous failed restore may have left a process using old
+                    # packages or model files. Restart that saved service once.
+                    self.run([str(self.root / "scripts/stop"), service, "--profile", profile])
+                    self.run([str(self.root / "scripts/start"), service, "--profile", profile])
+                    self.wait_inference_ready(service, profile)
+            except (EnvironmentError, OSError, subprocess.SubprocessError) as exc:
+                failures.append(f"{service} ({profile}): {exc}")
+        if failures:
+            raise EnvironmentError("Inference restoration incomplete: " + "; ".join(failures))
 
     def verify(self, mode: str, *, rest: bool = True):
         if mode == "inference":
@@ -424,23 +569,39 @@ class EnvironmentManager:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Switch the DGX between inference and on-demand Slurm.")
-    parser.add_argument("command", choices=("status", "advertise", "training", "inference", "token", "guard-start", "lock-held"))
+    parser.add_argument("command", choices=("status", "advertise", "training", "inference", "token", "guard-start", "guard-stop", "lock-held", "lock-owned", "refresh-control", "refresh-control-runtime", "rebuild-llamacpp", "refresh-service"))
     parser.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     manager = EnvironmentManager(Path(__file__).resolve().parents[2])
     try:
+        if args.command == "lock-owned":
+            return 0 if manager.inherited_lock() else 1
         if args.command == "lock-held":
             if not manager.inherited_lock():
                 return 1
             return 0 if manager.state()["phase"] in {"inference", "switching_to_inference"} else 1
         if args.command == "guard-start":
             return manager.guard_start(args.args[1:] if args.args[:1] == ["--"] else args.args)
+        if args.command == "guard-stop":
+            return manager.guard_stop(args.args[1:] if args.args[:1] == ["--"] else args.args)
         if args.command == "advertise":
             print(json.dumps(manager.advertise()))
         elif args.command == "token":
             print(json.dumps(manager.training_token()))
         elif args.command == "status":
             print(json.dumps(manager.state()))
+        elif args.command == "refresh-control":
+            print(json.dumps(manager.refresh_control()))
+        elif args.command == "refresh-control-runtime":
+            print(json.dumps(manager.refresh_control_runtime()))
+        elif args.command == "rebuild-llamacpp":
+            if args.args not in ([], ["--shared"]):
+                parser.error("rebuild-llamacpp accepts only --shared")
+            print(json.dumps(manager.rebuild_llamacpp(shared=bool(args.args))))
+        elif args.command == "refresh-service":
+            if len(args.args) != 3 or args.args[1] != "--profile":
+                parser.error("refresh-service requires SERVICE --profile PROFILE")
+            print(json.dumps(manager.refresh_service(args.args[0], args.args[2])))
         else:
             print(json.dumps(manager.switch(args.command)))
         return 0

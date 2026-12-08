@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import logging
@@ -13,6 +14,7 @@ import urllib.request
 import uuid
 import wave
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -25,6 +27,7 @@ from vocode.turn_based.transcriber.base_transcriber import BaseTranscriber
 from vocode.turn_based.turn_based_conversation import TurnBasedConversation
 
 app = FastAPI(title="Eliza Vocode Bridge", version="0.2.0")
+SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 def _bridge_log_level() -> int:
@@ -570,6 +573,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok" if all_ok else "degraded",
         "service": "vocode-bridge",
+        "source_sha256": SOURCE_SHA256,
         "mode": "vocode-streaming-bridge" if _vad_enabled() else "vocode-turn-based-bridge",
         "engine": "vocode.turn_based.TurnBasedConversation",
         "vad": {

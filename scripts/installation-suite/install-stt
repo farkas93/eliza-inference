@@ -65,15 +65,16 @@ if [[ "${SERVICE_NAME:-}" != "stt" ]]; then
   exit 1
 fi
 
-ensure_venv "$STT_VENV"
+if [[ "$INSTALL_BACKEND" == "true" ]]; then
+  ensure_venv "$STT_VENV"
+elif [[ ! -x "$STT_VENV/bin/python" ]]; then
+  echo "STT runtime is missing: $STT_VENV" >&2
+  exit 1
+fi
 
 if [[ "$INSTALL_BACKEND" == "true" ]]; then
   echo "Installing STT service dependencies into $STT_VENV"
-  uv pip install --python "$STT_VENV/bin/python" -U \
-    "fastapi>=0.115.0" \
-    "uvicorn[standard]>=0.34.0" \
-    "python-multipart>=0.0.20" \
-    "faster-whisper>=1.1.1"
+  uv pip install --python "$STT_VENV/bin/python" -r "$ROOT_DIR/configs/runtime/stt.requirements.txt"
 else
   echo "Skipping STT dependency install (--no-install)."
 fi
@@ -97,6 +98,13 @@ if [[ -n "${MODEL_DIR:-}" && ! -d "$MODEL_DIR" ]]; then
   echo "STT model directory not found: $MODEL_DIR" >&2
   exit 1
 fi
+
+for required in model.bin config.json tokenizer.json; do
+  if [[ ! -s "${MODEL_DIR:-}/$required" ]]; then
+    echo "STT model file is missing or empty: ${MODEL_DIR:-}/$required" >&2
+    exit 1
+  fi
+done
 
 echo "STT installation verification completed."
 echo "Next test: ./scripts/start stt --profile $PROFILE && ./scripts/smoke-test stt --profile $PROFILE"

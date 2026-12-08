@@ -159,6 +159,12 @@ class Provisioner:
         config = self.p("/etc/slurm/slurm.conf")
         if config.exists() and str(config) not in self.receipt["files"]:
             raise RuntimeError("An unmanaged Slurm configuration exists; preserve it and resolve ownership before provisioning")
+        host_path = self.p("/etc/eliza-slurm/host.json")
+        if host_path.exists():
+            expected = self.receipt["files"].get(str(host_path))
+            actual = hashlib.sha256(host_path.read_bytes()).hexdigest()
+            if host_path.is_symlink() or not expected or expected != actual:
+                raise RuntimeError("Preserving changed/unmanaged host configuration: " + str(host_path))
         for name in ("slurmd", "slurmctld", "slurmrestd", "scontrol"):
             existing = shutil.which(name)
             if existing and not Path(existing).resolve().is_relative_to(self.prefix):
@@ -245,17 +251,26 @@ class Provisioner:
             self.verify_binaries()
             atomic(complete, (SLURM_SHA + "\n").encode())
         self.verify_binaries()
+        self.ensure_slurm_links(self.prefix)
+
+    def ensure_slurm_links(self, prefix):
+        """Repair missing links without adopting or overwriting other installations."""
+        missing = []
         for directory, names in (("bin", ("scontrol", "sinfo", "squeue", "sbatch", "srun", "scancel")),
                                  ("sbin", ("slurmd", "slurmctld", "slurmrestd"))):
             for name in names:
                 link = self.p("/usr/local/" + directory + "/" + name)
-                target = self.prefix / directory / name
-                link.parent.mkdir(parents=True, exist_ok=True)
+                target = prefix / directory / name
+                if not target.is_file():
+                    raise RuntimeError("Installed Slurm executable is missing: " + str(target))
                 if link.exists() or link.is_symlink():
                     if link.resolve() != target:
                         raise RuntimeError("Preserving conflicting executable " + str(link))
                 else:
-                    link.symlink_to(target)
+                    missing.append((link, target))
+        for link, target in missing:
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(target)
 
     def verify_binaries(self):
         version = run([self.prefix / "sbin/slurmd", "--version"]).stdout.strip()
@@ -386,9 +401,65 @@ PartitionName=training Nodes={node} Default=YES State=INACTIVE OverSubscribe=EXC
             report.update(scheduler_state="stopped", api="v0.0.45")
             print(json.dumps(report, indent=2))
 
+    def resolve_reservation(self):
+        """Keep the installed capacity on an upgrade unless a new floor is explicit."""
+        if self.request.get("reserve_mb") is not None:
+            return
+        host_path = self.p("/etc/eliza-slurm/host.json")
+        if not host_path.exists():
+            self.request["reserve_mb"] = 8192
+            return
+        host = json.loads(host_path.read_text())
+        partitions = [part for part in host.get("partitions", []) if part.get("name") == "training"]
+        if len(partitions) != 1 or type(partitions[0].get("memory_mb")) is not int:
+            raise RuntimeError("Cannot preserve the installed training memory; inspect host.json before setup")
+        installed_prefix = Path(host.get("slurm_prefix") or "")
+        if not installed_prefix.is_absolute():
+            raise RuntimeError("Cannot locate the installed Slurm binary to preserve training capacity")
+        output = run([installed_prefix / "sbin/slurmd", "-C"]).stdout
+        lines = [line for line in output.splitlines() if line.startswith("NodeName=")]
+        if len(lines) != 1:
+            raise RuntimeError("Cannot detect memory to preserve the installed training capacity")
+        fields = dict(token.split("=", 1) for token in lines[0].split() if "=" in token)
+        try:
+            reserve = int(fields["RealMemory"]) - partitions[0]["memory_mb"]
+        except (KeyError, ValueError) as exc:
+            raise RuntimeError("Cannot detect memory to preserve the installed training capacity") from exc
+        if reserve < 1024 or topology(output, reserve)["RealMemory"] != partitions[0]["memory_mb"]:
+            raise RuntimeError("Current hardware cannot preserve the installed training capacity automatically")
+        self.request["reserve_mb"] = reserve
+
+    def refresh_helper(self):
+        """Update the installed control adapter without reprovisioning the host."""
+        host_path = self.p("/etc/eliza-slurm/host.json")
+        helper_path = self.p("/usr/local/sbin/eliza-slurm-admin")
+        if not self.receipt.get("complete"):
+            raise RuntimeError("No complete managed control installation; run the full control setup first")
+        for path in (host_path, helper_path):
+            if path.is_symlink() or not path.is_file() or str(path) not in self.receipt["files"]:
+                raise RuntimeError(f"Preserving missing or unmanaged control file: {path}")
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if digest != self.receipt["files"][str(path)]:
+                raise RuntimeError(f"Preserving changed/unmanaged control file: {path}")
+        host = json.loads(host_path.read_text())
+        if host.get("control_user") != self.owner.pw_name or host.get("job_user") != self.job_user:
+            raise RuntimeError("Installed control identity differs from this setup account")
+        state = Path(host.get("state") or "")
+        if not state.is_absolute():
+            raise RuntimeError("Installed control state path is invalid")
+        prefix = Path(host.get("slurm_prefix") or "")
+        if not prefix.is_absolute():
+            raise RuntimeError("Installed Slurm prefix is invalid")
+        self.state = state
+        with self.lock():
+            self.ensure_slurm_links(prefix)
+            self.managed(helper_path, (self.repo / "scripts/lib/slurm_admin.py").read_bytes(), 0o755)
+        print("Managed Slurm control helper reconciled; scheduler settings and services were preserved.")
+
     def apply(self):
         with self.lock():
             self.preflight()
+            self.resolve_reservation()
             self.receipt.update(complete=False)
             atomic(self.receipt_path, json.dumps(self.receipt, indent=2).encode(), 0o600)
             self.cache.mkdir(parents=True, exist_ok=True)
@@ -414,30 +485,50 @@ PartitionName=training Nodes={node} Default=YES State=INACTIVE OverSubscribe=EXC
             atomic(self.receipt_path, json.dumps(self.receipt, indent=2).encode(), 0o600)
 
 
+def installed_host_configuration():
+    path = Path("/etc/eliza-slurm/host.json")
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise RuntimeError("Cannot read the installed Slurm host configuration") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("Installed Slurm host configuration is invalid")
+    return data
+
+
 def configuration_request(args, repo: Path):
     owner = pwd.getpwuid(os.getuid())
     if owner.pw_uid == 0:
         raise RuntimeError("Run install-control-daemon without sudo; it requests sudo for the host stage")
-    state = os.environ.get("ELIZA_ENVIRONMENT_STATE")
+    existing = installed_host_configuration()
+    state = os.environ.get("ELIZA_ENVIRONMENT_STATE") or existing.get("state")
     if not state:
         legacy = repo / ".runtime/environment.json"
         state = str(legacy if legacy.exists() else Path(owner.pw_dir) / ".local/state/eliza/environment.json")
     state = str(Path(state).expanduser().resolve())
-    url = args.slurm_url or os.environ.get("ELIZA_SLURM_PUBLIC_URL") or "http://" + platform.node().split(".")[0] + ":6820"
+    url = (args.slurm_url or os.environ.get("ELIZA_SLURM_PUBLIC_URL") or existing.get("rest_url")
+           or "http://" + platform.node().split(".")[0] + ":6820")
     if urlsplit(url).scheme not in {"http", "https"} or not urlsplit(url).hostname:
         raise RuntimeError("Slurm advertisement URL must be HTTP(S)")
     return {"repo": str(repo), "owner": owner.pw_name, "state": state, "reserve_mb": args.reserve_memory_mb,
             "slurm_url": url, "check": args.check}
 
 
-def install_control(repo: Path, request: dict):
-    runtime = repo / ".runtime"
-    runtime.mkdir(parents=True, exist_ok=True)
+def ensure_control_runtime(repo: Path):
     python = repo / ".venvs/control/bin/python"
     if not python.exists():
         run([sys.executable, "-m", "venv", python.parent.parent], capture=False)
     run([python, "-m", "pip", "install", "-r", repo / "services/control_daemon/requirements.txt"], capture=False)
     run([python, "-m", "pip", "check"], capture=False)
+    return python
+
+
+def install_control(repo: Path, request: dict):
+    runtime = repo / ".runtime"
+    runtime.mkdir(parents=True, exist_ok=True)
+    python = ensure_control_runtime(repo)
     token = os.environ.get("CONTROL_DAEMON_TOKEN")
     if not token and os.environ.get("CONTROL_DAEMON_TOKEN_FILE"):
         token = Path(os.environ["CONTROL_DAEMON_TOKEN_FILE"]).read_text().strip()
@@ -492,15 +583,33 @@ def main():
     parser = argparse.ArgumentParser(description="Install control daemon and on-demand Slurm on an ARM64 DGX.")
     parser.add_argument("--plan", action="store_true", help="Print installation steps without changes or prompts")
     parser.add_argument("--check", action="store_true", help="Verify in inference mode; only MUNGE may start temporarily")
+    parser.add_argument("--refresh", action="store_true", help="Refresh the managed control helper without reprovisioning Slurm")
+    parser.add_argument("--runtime-only", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--root-stage", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--non-interactive", action="store_true")
     parser.add_argument("--slurm-url", help="Advertised REST URL reachable from submitting clients")
-    parser.add_argument("--reserve-memory-mb", type=int, default=8192)
+    parser.add_argument("--reserve-memory-mb", type=int, default=None,
+                        help="Set host memory reserve; existing capacity is preserved when omitted")
     args = parser.parse_args()
-    if args.reserve_memory_mb < 1024:
+    if args.runtime_only and (args.plan or args.check or args.refresh or args.root_stage):
+        parser.error("--runtime-only cannot be combined with other control setup modes")
+    if args.refresh and (args.plan or args.check):
+        parser.error("--refresh cannot be combined with --plan or --check")
+    if args.reserve_memory_mb is not None and args.reserve_memory_mb < 1024:
         parser.error("reserve-memory-mb must be at least 1024")
     repo = Path(__file__).resolve().parents[2]
     try:
+        if args.runtime_only:
+            if os.getuid() == 0:
+                raise RuntimeError("Control runtime setup must run as the control account")
+            if __package__:
+                from .environment import EnvironmentManager
+            else:
+                from environment import EnvironmentManager
+            if not EnvironmentManager(repo).inherited_lock():
+                raise RuntimeError("Control runtime refresh must run through the host reconciler")
+            ensure_control_runtime(repo)
+            return 0
         if args.plan:
             print(json.dumps({"slurm_version": VERSION, "api": "v0.0.45", "packages": PACKAGES,
                               "steps": ["host preflight", "masked package setup", "verified Slurm build", "accounts/configuration/keys/permissions", "GPU and API checks with temporary MUNGE", "control daemon activation"],
@@ -512,15 +621,21 @@ def main():
             request = json.load(sys.stdin)
             os.umask(0o022)
             provisioner = Provisioner(request)
-            provisioner.check() if request.get("check") else provisioner.apply()
+            if request.get("refresh"):
+                provisioner.refresh_helper()
+            elif request.get("check"):
+                provisioner.check()
+            else:
+                provisioner.apply()
         else:
             request = configuration_request(args, repo)
+            request["refresh"] = args.refresh
             # Secrets travel over stdin, not command-line arguments or logs.
             result = subprocess.run(["sudo", *(["-n"] if args.non_interactive else []), sys.executable, str(Path(__file__).resolve()), "--root-stage"],
                                     input=json.dumps(request), text=True)
             if result.returncode:
                 raise RuntimeError("Host provisioning failed; fix the reported step and rerun the same installer")
-            if not args.check:
+            if not args.check and not args.refresh:
                 install_control(repo, request)
         return 0
     except Exception as exc:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import hashlib
 import subprocess
 import tempfile
 from pathlib import Path
@@ -9,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="Eliza TTS", version="0.1.0")
+SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 class SpeechRequest(BaseModel):
@@ -26,6 +28,7 @@ def health() -> dict[str, str]:
         "backend": os.environ.get("BACKEND", "piper"),
         "model": os.environ.get("MODEL_NAME", "local-tts"),
         "piper_bin": os.environ.get("PIPER_BIN", "piper"),
+        "source_sha256": SOURCE_SHA256,
     }
 
 

@@ -1,15 +1,16 @@
 # Install host control and advertise Slurm
 
-Run on the DGX as your normal control/inference user:
+Run the host recipe on the DGX as your normal control/inference user:
 
 ```bash
-./scripts/setup control --plan
-./scripts/setup control
-./scripts/setup control --check
+./scripts/setup reconcile
 ```
 
-The existing `scripts/installation-suite/install-control-daemon` entrypoint is
-equivalent. It requests sudo for native host provisioning.
+`./scripts/setup reconcile --check` inspects the selected recipe without applying
+repairs. `./scripts/setup control` remains the full native Slurm provisioning
+entrypoint; `./scripts/setup control --refresh` updates the existing managed
+helper and missing Slurm command links, preserving capacity and endpoint. Both
+request sudo.
 
 ## Authority
 
@@ -72,8 +73,9 @@ a manually copied revision. The bucket must match the Dagster model-release sens
 configuration. No storage credentials are included in the advertisement.
 
 Export availability is judged as the job account, not as the daemon user:
-`llama_cpp_worker` names the account and lists every path where it lacks read or
-execute access, including missing traverse bits on a parent directory, and
+the allowlisted helper drops to that account and checks real file access,
+including ACLs and parent traversal. `llama_cpp_worker` names the account and
+reports access failures, and
 `llama_cpp_worker_ready` is true only when the job account can run the converter
 and `build/bin/llama-quantize`. `./scripts/setup llamacpp --shared` puts that
 checkout under `$ELIZA_SHARED_DIR/llama.cpp` (default `/opt/eliza`) with the job
@@ -81,8 +83,8 @@ group, verifies Git as the job account, and, when Git rejects the shared checkou
 ownership, adds that exact checkout to system `safe.directory` using sudo.
 The root-owned Slurm admin helper runs the readiness revision check as the job
 account, without granting the control account arbitrary sudo access. After updating
-this code, rerun `./scripts/setup control` to install the updated helper; an older
-helper reports export readiness as unavailable until updated. `./scripts/doctor`
+this code, `./scripts/setup reconcile` refreshes the helper; an older helper reports
+export readiness as unavailable until updated. `./scripts/doctor`
 reports the same verdict. A checkout in a private
 home directory is never worker-readable.
 

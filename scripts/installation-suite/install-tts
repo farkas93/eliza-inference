@@ -87,10 +87,7 @@ install_piper() {
 
   if [[ "$INSTALL_BACKEND" == "true" ]]; then
     echo "Installing Piper TTS service dependencies into $TTS_VENV"
-    uv pip install --python "$TTS_VENV/bin/python" -U \
-      "fastapi>=0.115.0" \
-      "uvicorn[standard]>=0.34.0" \
-      "piper-tts>=1.4.2"
+    uv pip install --python "$TTS_VENV/bin/python" -r "$ROOT_DIR/configs/runtime/tts.requirements.txt"
   else
     echo "Skipping piper-tts install (--no-install)."
   fi

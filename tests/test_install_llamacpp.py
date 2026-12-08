@@ -90,6 +90,8 @@ class InstallLlamaCppTests(unittest.TestCase):
                      root / "scripts/lib/llamacpp-runtimes.sh")
         shutil.copy2(ROOT / "scripts/lib/slurm_access.py",
                      root / "scripts/lib/slurm_access.py")
+        shutil.copy2(ROOT / "scripts/lib/slurm_admin.py",
+                     root / "scripts/lib/slurm_admin.py")
         (root / "scripts/lib/common.sh").write_text("load_env() { :; }\n")
         return root
 
@@ -151,6 +153,43 @@ class InstallLlamaCppTests(unittest.TestCase):
             self.assertIn("--build", log)
             self.assertIn("llama-quantize", log)
             self.assertTrue((tmp / "runtime/llama.cpp/build/bin/llama-quantize").exists())
+
+    def test_explicit_checkout_replaces_inherited_default_build_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            root = self.install_root(tmp)
+            env = self.run_env(tmp, self.stub_tools(tmp))
+            env["LLAMA_CPP_DIR"] = str(tmp / "old/llama.cpp")
+            env["LLAMA_CPP_BUILD_DIR"] = str(tmp / "old/llama.cpp/build")
+            checkout = tmp / "shared/llama.cpp"
+            result = self.run_installer(root, ["--dir", str(checkout)], env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((checkout / "build/bin/llama-quantize").is_file())
+            self.assertFalse((tmp / "old/llama.cpp/build").exists())
+
+    def test_explicit_custom_build_directory_remains_honored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            root = self.install_root(tmp)
+            env = self.run_env(tmp, self.stub_tools(tmp))
+            env["LLAMA_CPP_DIR"] = str(tmp / "old/llama.cpp")
+            env["LLAMA_CPP_BUILD_DIR"] = str(tmp / "custom-build")
+            result = self.run_installer(root, ["--dir", str(tmp / "new/llama.cpp")], env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((tmp / "custom-build/bin/llama-quantize").is_file())
+
+    def test_shared_checkout_replaces_inherited_default_build_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            root = self.install_root(tmp)
+            env = self.run_env(tmp, self.stub_tools(tmp))
+            env.update(LLAMA_CPP_DIR=str(tmp / "old/llama.cpp"),
+                       LLAMA_CPP_BUILD_DIR=str(tmp / "old/llama.cpp/build"),
+                       ELIZA_SHARED_DIR=str(tmp / "shared"), ELIZA_SLURM_USER=os.environ["USER"])
+            result = self.run_installer(root, ["--shared", "--no-update"], env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((tmp / "shared/llama.cpp/build/bin/llama-quantize").is_file())
+            self.assertFalse((tmp / "old/llama.cpp/build").exists())
 
     def test_complete_build_directory_is_not_rebuilt(self):
         with tempfile.TemporaryDirectory() as directory:

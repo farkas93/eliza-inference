@@ -5,7 +5,9 @@ import argparse
 import json
 import math
 import struct
+import sys
 import tempfile
+import urllib.error
 import urllib.request
 import wave
 from pathlib import Path
@@ -57,8 +59,13 @@ def main() -> int:
             data=body,
             headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
         )
-        with urllib.request.urlopen(request, timeout=300) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(8192).decode("utf-8", errors="replace").strip()
+            print(f"STT returned HTTP {exc.code}: {detail or exc.reason}", file=sys.stderr)
+            return 1
 
     print(json.dumps(payload, indent=2))
     return 0

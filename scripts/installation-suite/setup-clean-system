@@ -8,13 +8,23 @@ source "$ROOT_DIR/scripts/lib/common.sh"
 load_env
 
 WITH_VLLM="false"
-WITH_SGLANG="true"
+WITH_SGLANG="auto"
 DOWNLOAD_MODELS="true"
 RUN_SMOKE_TESTS="true"
-SMALL_PROFILE="small/gemma4-e4b-q4-llamacpp-128k"
-MEDIUM_PROFILE="medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k"
-STT_PROFILE="stt/faster-whisper-small-cpu"
-TTS_PROFILE="tts/piper-lessac"
+SMALL_PROFILE=""
+MEDIUM_PROFILE=""
+STT_PROFILE=""
+TTS_PROFILE=""
+CONFIG_PATH="$(stack_config_path "${ELIZA_STACK_CONFIG:-configs/eliza-stack.toml}")"
+service_rows="$("$(service_control_python)" "$ROOT_DIR/scripts/lib/stack_config.py" services --config "$CONFIG_PATH")"
+while IFS=$'\t' read -r service profile _; do
+  case "$service" in
+    eliza-small) SMALL_PROFILE="$profile" ;;
+    eliza-medium) MEDIUM_PROFILE="$profile" ;;
+    stt) STT_PROFILE="$profile" ;;
+    tts) TTS_PROFILE="$profile" ;;
+  esac
+done <<< "$service_rows"
 
 print_manual() {
   cat <<USAGE
@@ -34,6 +44,7 @@ Runs clean-system setup in this order:
 
 Options:
   --with-vllm            Include vLLM installation.
+  --with-sglang          Include SGLang even if the recipe does not select it.
   --no-sglang            Skip SGLang installation.
   --no-download-models   Skip model downloads.
   --no-smoke-tests       Skip smoke tests.
@@ -48,6 +59,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --with-vllm)
       WITH_VLLM="true"
+      shift
+      ;;
+    --with-sglang)
+      WITH_SGLANG="true"
       shift
       ;;
     --no-sglang)
@@ -88,6 +103,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ -z "$SMALL_PROFILE" || -z "$MEDIUM_PROFILE" || -z "$STT_PROFILE" || -z "$TTS_PROFILE" ]]; then
+  echo "clean-system requires small, medium, STT and TTS in the selected stack; use ./scripts/setup reconcile for this recipe." >&2
+  exit 1
+fi
 
 wait_for_health() {
   local url="$1"
@@ -144,7 +164,7 @@ SMALL_BACKEND="$(profile_backend "$SMALL_PROFILE")"
 MEDIUM_BACKEND="$(profile_backend "$MEDIUM_PROFILE")"
 MEDIUM_RUNTIME="$(profile_runtime "$MEDIUM_PROFILE")"
 
-if [[ "$WITH_SGLANG" != "true" && ( "$SMALL_BACKEND" == "sglang" || "$MEDIUM_BACKEND" == "sglang" ) ]]; then
+if [[ "$WITH_SGLANG" == "false" && ( "$SMALL_BACKEND" == "sglang" || "$MEDIUM_BACKEND" == "sglang" ) ]]; then
   echo "--no-sglang conflicts with selected SGLang profile" >&2
   exit 2
 fi

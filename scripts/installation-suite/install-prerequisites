@@ -6,6 +6,31 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$ROOT_DIR/scripts/lib/common.sh"
 load_env
 
+ensure_host_tools() {
+  local command_name
+  local missing=()
+  for command_name in git curl tmux; do
+    if ! command -v "$command_name" >/dev/null 2>&1; then
+      missing+=("$command_name")
+    fi
+  done
+  if [[ ${#missing[@]} -eq 0 ]]; then
+    return 0
+  fi
+  if ! command -v apt-get >/dev/null 2>&1 || ! command -v sudo >/dev/null 2>&1; then
+    echo "Missing host prerequisites: ${missing[*]}" >&2
+    return 1
+  fi
+  sudo apt-get update
+  sudo apt-get install -y "${missing[@]}"
+  for command_name in "${missing[@]}"; do
+    if ! command -v "$command_name" >/dev/null 2>&1; then
+      echo "Host prerequisite is still unavailable: $command_name" >&2
+      return 1
+    fi
+  done
+}
+
 install_uv() {
   if command -v uv >/dev/null 2>&1; then
     return 0
@@ -45,6 +70,7 @@ install_git_lfs() {
   return 0
 }
 
+ensure_host_tools
 if ! command -v uv >/dev/null 2>&1; then
   install_uv
 fi
@@ -54,9 +80,6 @@ install_git_lfs
 mkdir -p "$MODEL_HOME" "$HF_HOME" "$LLAMA_CACHE" "$LOG_DIR"
 mkdir -p "$ELIZA_VENV_DIR"
 ensure_venv "$BASE_VENV"
-uv pip install --python "$BASE_VENV/bin/python" -U \
-  "huggingface-hub>=0.32.0" \
-  "openai>=1.82.0" \
-  "websockets>=13.0"
+uv pip install --python "$BASE_VENV/bin/python" -r "$ROOT_DIR/configs/runtime/base.requirements.txt"
 
 echo "Base Python environment ready."

@@ -7,6 +7,7 @@ import pwd
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -23,6 +24,11 @@ def test_git_revision_helper_is_limited_to_job_identity():
         "/opt/eliza/llama.cpp", "rev-parse", "HEAD"]
     with pytest.raises(ValueError):
         command(["git-revision", "relative"], config)
+    check = command(["export-check", "/opt/eliza/llama.cpp"], config)
+    assert check[:5] == ["/usr/sbin/runuser", "-u", "eliza-slurm", "--", "/usr/bin/python3"]
+    assert check[-1] == "/opt/eliza/llama.cpp"
+    with pytest.raises(ValueError):
+        command(["export-check", "/opt/eliza/llama.cpp", "extra"], config)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,6 +46,119 @@ def host(tmp_path):
     (machine / "sys/fs/cgroup/cgroup.controllers").write_text("cpu memory")
     with patch("scripts.lib.control_install.os.chown"), patch("scripts.lib.control_install.platform.machine", return_value="aarch64"), patch("scripts.lib.control_install.platform.node", return_value="dgx-test"), patch("scripts.lib.control_install.shutil.which", return_value=None):
         yield install.Provisioner(request, root=machine)
+
+
+def managed_refresh_fixture(host):
+    prepare_binaries(host)
+    host_path = host.p("/etc/eliza-slurm/host.json")
+    helper_path = host.p("/usr/local/sbin/eliza-slurm-admin")
+    host_path.parent.mkdir(parents=True, exist_ok=True)
+    helper_path.parent.mkdir(parents=True, exist_ok=True)
+    host_data = json.dumps({"control_user": host.owner.pw_name, "job_user": host.job_user,
+                            "state": str(host.state), "rest_url": "http://custom:6820",
+                            "slurm_prefix": str(host.prefix),
+                            "partitions": [{"memory_mb": 112091}]}).encode()
+    host_path.write_bytes(host_data)
+    helper_path.write_bytes(b"previous managed helper")
+    host.receipt = {"version": 1, "complete": True, "files": {
+        str(host_path): hashlib.sha256(host_data).hexdigest(),
+        str(helper_path): hashlib.sha256(helper_path.read_bytes()).hexdigest(),
+    }}
+    host.state.parent.mkdir(parents=True, exist_ok=True)
+    host.state.write_text('{"version":1,"phase":"failed","target":"inference","restore":[]}')
+    return host_path, helper_path, host_data
+
+
+def test_refresh_reconciles_only_managed_helper_in_failed_state(host):
+    host_path, helper_path, host_data = managed_refresh_fixture(host)
+    state_before = host.state.read_bytes()
+    with patch.object(install, "run", side_effect=AssertionError("no service or package commands")):
+        host.refresh_helper()
+        host.refresh_helper()
+    assert helper_path.read_bytes() == (ROOT / "scripts/lib/slurm_admin.py").read_bytes()
+    assert host_path.read_bytes() == host_data
+    assert host.state.read_bytes() == state_before
+    assert host.receipt["complete"] is True
+    assert host.receipt["files"][str(helper_path)] == hashlib.sha256(helper_path.read_bytes()).hexdigest()
+
+
+def test_refresh_preserves_unmanaged_helper(host):
+    _, helper_path, _ = managed_refresh_fixture(host)
+    helper_path.write_bytes(b"local administrator edit")
+    with pytest.raises(RuntimeError, match="changed/unmanaged"):
+        host.refresh_helper()
+    assert helper_path.read_bytes() == b"local administrator edit"
+
+
+def test_refresh_refuses_conflicting_slurm_command_without_partial_changes(host):
+    _, helper_path, _ = managed_refresh_fixture(host)
+    conflict = host.p("/usr/local/bin/scontrol")
+    conflict.parent.mkdir(parents=True)
+    conflict.write_text("administrator executable")
+    original = helper_path.read_bytes()
+    with pytest.raises(RuntimeError, match="Preserving conflicting executable"):
+        host.refresh_helper()
+    assert conflict.read_text() == "administrator executable"
+    assert helper_path.read_bytes() == original
+    assert not host.p("/usr/local/bin/sinfo").exists()
+
+
+def test_control_upgrade_preserves_installed_memory_capacity(host):
+    host_path, _, _ = managed_refresh_fixture(host)
+    host_data = json.loads(host_path.read_text())
+    host_data["partitions"][0].update(name="training", memory_mb=100000)
+    host_path.write_text(json.dumps(host_data))
+    host.request["reserve_mb"] = None
+    output = "NodeName=dgx CPUs=10 Boards=1 SocketsPerBoard=1 CoresPerSocket=10 ThreadsPerCore=1 RealMemory=128000"
+    with patch.object(install, "run", return_value=subprocess.CompletedProcess([], 0, output, "")):
+        host.resolve_reservation()
+    assert host.request["reserve_mb"] == 28000
+    assert install.topology(output, host.request["reserve_mb"])["RealMemory"] == 100000
+
+
+def test_control_upgrade_refuses_to_guess_when_capacity_cannot_be_preserved(host):
+    host_path, _, _ = managed_refresh_fixture(host)
+    host_data = json.loads(host_path.read_text())
+    host_data["partitions"][0].update(name="training", memory_mb=125000)
+    host_path.write_text(json.dumps(host_data))
+    host.request["reserve_mb"] = None
+    output = "NodeName=dgx CPUs=10 Boards=1 SocketsPerBoard=1 CoresPerSocket=10 ThreadsPerCore=1 RealMemory=128000"
+    with patch.object(install, "run", return_value=subprocess.CompletedProcess([], 0, output, "")):
+        with pytest.raises(RuntimeError, match="cannot preserve"):
+            host.resolve_reservation()
+
+
+def test_control_request_uses_installed_endpoint_and_state_by_default(tmp_path):
+    args = SimpleNamespace(slurm_url=None, reserve_memory_mb=None, check=False)
+    existing = {"rest_url": "http://custom-dgx:6820", "state": str(tmp_path / "state.json")}
+    with patch.object(install, "installed_host_configuration", return_value=existing), \
+         patch.dict(os.environ, {"ELIZA_ENVIRONMENT_STATE": "", "ELIZA_SLURM_PUBLIC_URL": ""}):
+        request = install.configuration_request(args, tmp_path)
+    assert request["slurm_url"] == existing["rest_url"]
+    assert request["state"] == existing["state"]
+    assert request["reserve_mb"] is None
+
+
+def test_control_runtime_refresh_installs_only_declared_python_requirements(tmp_path):
+    python = tmp_path / ".venvs/control/bin/python"
+    python.parent.mkdir(parents=True)
+    python.write_bytes(b"existing")
+    calls = []
+    with patch.object(install, "run", side_effect=lambda args, **kw: calls.append([str(arg) for arg in args])):
+        assert install.ensure_control_runtime(tmp_path) == python
+    assert calls == [[str(python), "-m", "pip", "install", "-r",
+                      str(tmp_path / "services/control_daemon/requirements.txt")],
+                     [str(python), "-m", "pip", "check"]]
+
+
+def test_control_runtime_only_cannot_bypass_the_lifecycle_lock():
+    env = dict(os.environ)
+    env.pop("ELIZA_ENVIRONMENT_LOCK_FD", None)
+    result = subprocess.run([str(ROOT / "scripts/setup"), "control", "--runtime-only"],
+                            cwd=ROOT, env=env, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert ("must run through the host reconciler" in result.stderr or
+            "must run as the control account" in result.stderr)
 
 
 def simulator(host, *, fail_on=None, munge_running=False, munge_retries=0):
@@ -88,6 +207,10 @@ def prepare_binaries(host):
         path.write_bytes(b"plugin")
     for name in ("slurmd", "slurmctld", "slurmrestd"):
         path = host.prefix / "sbin" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"executable")
+    for name in ("scontrol", "sinfo", "squeue", "sbatch", "srun", "scancel"):
+        path = host.prefix / "bin" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"executable")
     (host.prefix / ".eliza-complete").write_text(install.SLURM_SHA)
@@ -196,6 +319,20 @@ def test_install_checks_api_gpu_with_temporary_munge_and_no_scheduler(host):
     assert calls.index(["munge", "-n"]) < calls.index([str(host.prefix / "sbin/slurmd"), "-G"])
     assert calls.index(["systemctl", "stop", "munge.service"]) > next(i for i, call in enumerate(calls) if call[-1] == "--generate-openapi-spec")
     assert "[Install]" not in host.p("/etc/systemd/system/slurmd.service").read_text()
+
+
+def test_repeat_full_setup_preserves_existing_endpoint_and_effective_memory(host):
+    prepare_binaries(host)
+    host.request.update(reserve_mb=28000, slurm_url="http://custom-dgx:6820")
+    run, _ = simulator(host)
+    with patch.object(install, "run", side_effect=run), patch.object(host, "packages"), patch.object(host, "account"):
+        host.apply()
+        before = json.loads(host.p("/etc/eliza-slurm/host.json").read_text())
+        host.request["reserve_mb"] = None
+        host.apply()
+        after = json.loads(host.p("/etc/eliza-slurm/host.json").read_text())
+    assert before["rest_url"] == after["rest_url"] == "http://custom-dgx:6820"
+    assert before["partitions"][0]["memory_mb"] == after["partitions"][0]["memory_mb"] == 100000
 
 
 @pytest.mark.parametrize("already_running", [False, True])

@@ -108,9 +108,11 @@ implicitly cancels work. All job submissions must target the single `training`
 partition; do not add alternative partitions which bypass this boundary.
 
 The original restore snapshot survives failures and control-daemon restarts.
-If returning to inference stopped partway through, retry the inference switch.
-It keeps services already running the saved profiles, waits for their smoke
-checks, then starts the remaining services. Slurm must be stopped and any GPU
+If returning to inference stopped partway through, run `./scripts/setup reconcile`
+to inspect and repair the selected host recipe and retry the saved restore. The
+controller starts the larger model first, continues restoring independent services
+when one fails, and restarts an unhealthy previously restored service once. The
+phase remains failed if any service cannot pass its smoke check. Slurm must be stopped and any GPU
 processes must belong to the saved, running inference services. An unrelated
 or unidentifiable GPU process still blocks the switch.
 
