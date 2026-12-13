@@ -14,8 +14,10 @@ Current protocol supports:
 Start:
 
 ```bash
-./scripts/start vocode-bridge --profile vocode/bridge-local
-./scripts/smoke-test vocode-bridge --profile vocode/bridge-local
+./scripts/start vocode-bridge --profile vocode/bridge-small
+./scripts/smoke-test vocode-bridge --profile vocode/bridge-small
 ```
+
+Use `--profile vocode/bridge-medium` to route voice turns to `eliza-medium` instead of `eliza-small`.
 
 The bridge runtime maintains compatibility with existing turn-based clients while exposing a streaming-ready contract.

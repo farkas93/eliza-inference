@@ -20,7 +20,7 @@ The bridge now uses a streaming-first WebSocket contract.
 
 ## Environment
 
-Profile: `configs/profiles/vocode/bridge-local.env`
+Profiles: `configs/profiles/vocode/bridge-small.env` routes voice turns to `eliza-small` (`:8002`); `configs/profiles/vocode/bridge-medium.env` routes them to `eliza-medium` (`:8001`). Both profiles keep the `ELIZA_SMALL_*` env names for the LLM route. `vocode/bridge-local` remains as an alias for `vocode/bridge-small`.
 
 ```bash
 STT_BASE_URL=http://127.0.0.1:8011/v1
@@ -56,16 +56,16 @@ If bridge dependencies changed locally, rebuild the bridge environment first:
 ./scripts/setup vocode --reinstall
 ```
 
-Then start the bridge:
+Then start the bridge (use `--profile vocode/bridge-medium` to route voice turns to `eliza-medium`):
 
 ```bash
-./scripts/start vocode-bridge --profile vocode/bridge-local
+./scripts/start vocode-bridge --profile vocode/bridge-small
 ```
 
 ## Smoke Test
 
 ```bash
-./scripts/smoke-test vocode-bridge --profile vocode/bridge-local
+./scripts/smoke-test vocode-bridge --profile vocode/bridge-small
 ```
 
 The bridge smoke test:
@@ -217,7 +217,7 @@ BRIDGE_LOG_LEVEL=DEBUG
 Then restart bridge and inspect:
 
 ```bash
-./scripts/restart vocode-bridge --profile vocode/bridge-local
+./scripts/restart vocode-bridge --profile vocode/bridge-small
 ./scripts/logs vocode-bridge
 ```
 

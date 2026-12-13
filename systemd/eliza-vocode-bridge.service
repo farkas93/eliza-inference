@@ -6,8 +6,8 @@ Wants=network-online.target
 [Service]
 Type=forking
 WorkingDirectory=%h/private/eliza-inference
-ExecStart=%h/private/eliza-inference/scripts/start vocode-bridge --profile vocode-bridge-local
-ExecStop=%h/private/eliza-inference/scripts/stop vocode-bridge --profile vocode-bridge-local
+ExecStart=%h/private/eliza-inference/scripts/start vocode-bridge --profile vocode-bridge-small
+ExecStop=%h/private/eliza-inference/scripts/stop vocode-bridge --profile vocode-bridge-small
 Restart=on-failure
 
 [Install]

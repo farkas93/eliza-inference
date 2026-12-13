@@ -249,7 +249,7 @@ parse_service_profile() {
           stt) PROFILE="stt/faster-whisper-small-cpu" ;;
           tts) PROFILE="tts/piper-lessac" ;;
           voice-assistant) PROFILE="voice/assistant-local" ;;
-          vocode-bridge) PROFILE="vocode/bridge-local" ;;
+          vocode-bridge) PROFILE="vocode/bridge-small" ;;
           *)
             echo "No default profile for service: $SERVICE" >&2
             exit 2

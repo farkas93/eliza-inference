@@ -25,4 +25,5 @@ case "$profile" in
   small/gemma3-4b-stable|small/eliza-small-gemma3-4b-stable) profile="small/gemma3-4b-q4-llamacpp-8k" ;;
   small/qwen3.5-2b|small/eliza-small-qwen3.5-2b) profile="small/qwen3.5-2b-ud-q4-k-xl-llamacpp-128k" ;;
   small/qwen3.5-4b|small/eliza-small-qwen3.5-4b) profile="small/qwen3.5-4b-ud-q4-k-xl-llamacpp-128k" ;;
+  vocode/bridge-local) profile="vocode/bridge-small" ;;
 esac
