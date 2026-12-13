@@ -254,6 +254,7 @@ def generate_assistant_response(
         "messages": messages,
         "temperature": 0.2,
         "max_tokens": 120,
+        "chat_template_kwargs": {"enable_thinking": False},
     }
 
     logger.debug(
@@ -310,7 +311,7 @@ def generate_assistant_response(
             part.get("text", "") for part in content if isinstance(part, dict)
         ).strip()
     else:
-        assistant_text = str(message.get("reasoning_content") or "").strip()
+        assistant_text = ""
 
     if not assistant_text and tool_calls:
         assistant_text = _tool_call_fallback_text().strip() or "I need to run a tool before I can answer."
