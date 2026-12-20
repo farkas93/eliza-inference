@@ -29,6 +29,7 @@ Port: 8002
 | `small/gemma3-4b-q4-llamacpp-8k` | llama.cpp | Gemma 3 4B QAT | Smaller fallback profile |
 | `small/qwen3.5-2b-ud-q4-k-xl-llamacpp-128k` | llama.cpp | Qwen3.5 2B | Fast Qwen3.5 option (aliases: `small/qwen3.5-2b`) |
 | `small/qwen3.5-4b-ud-q4-k-xl-llamacpp-128k` | llama.cpp | Qwen3.5 4B | Stronger Qwen3.5 option (aliases: `small/qwen3.5-4b`) |
+| `small/gemma-4-26b-a4b-basalt-fp8-128k` | Basalt | Gemma 4 26B A4B | Basalt engine profile (Spark only; aliases: `small/gemma-4-26b-basalt`) |
 
 Qwen3.5 small models are hybrid-attention (Gated DeltaNet + Gated Attention) with a
 vision projector and native 262K context; the chat template keeps thinking off

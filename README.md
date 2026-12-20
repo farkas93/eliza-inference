@@ -105,6 +105,10 @@ Use path-style profile IDs in commands, for example `small/gemma4-e4b-q4-llamacp
 
 Voice profiles include llama.cpp and vLLM variants so Gemma backends can be compared without changing client code.
 
+Basalt engine profiles (`medium/*-basalt-*`, `small/*-basalt-*`) run single-file
+`.basalt` packs natively on Blackwell (DGX Spark); see
+[docs/eliza-medium.md](docs/eliza-medium.md#basalt-blackwell-native-backend).
+
 ## Common Commands
 
 ```bash
@@ -135,8 +139,8 @@ vLLM profiles are experimental on GB10 in this repo. To remove the local vLLM en
 Test the local vocode bridge voice turn:
 
 ```bash
-./scripts/start vocode-bridge --profile vocode/bridge-local
-./scripts/smoke-test vocode-bridge --profile vocode/bridge-local
+./scripts/start vocode-bridge --profile vocode/bridge-small
+./scripts/smoke-test vocode-bridge --profile vocode/bridge-small
 
 # optional: validate bridge-side endpointing (no audio_input_end)
 .venvs/vocode/bin/python clients/audio/vocode_bridge_test.py --url ws://127.0.0.1:8021/ws --auto-endpoint

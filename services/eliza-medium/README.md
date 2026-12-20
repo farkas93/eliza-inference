@@ -46,3 +46,8 @@ ds4dfm profile under `configs/profiles/medium/` before use.
 
 See `docs/eliza-medium.md` for the qualified serving scope, knobs and the weight-owner
 runbook.
+
+The `basalt` backend runs [Basalt](https://github.com/jesdga95/basalt) `.basalt`
+packs natively on Blackwell (no Docker): `./scripts/setup basalt`, then a
+`medium/*-basalt-*` profile (Qwen4-35B-A3B, Muse Glimmer 1.5, Mistral 5 Nano).
+See `docs/eliza-medium.md` for the profiles and knobs.

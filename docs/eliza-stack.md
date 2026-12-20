@@ -23,7 +23,7 @@ vocode-bridge browser-audio transport experiment
 | `tts` | `tts/piper-lessac` | `8012` |
 | `eliza-small` | `small/gemma4-e4b-q4-llamacpp-128k` | `8002` |
 | `eliza-medium` | `medium/qwen3.8-27b-fp8-sglang-256k` | `8001` |
-| `vocode-bridge` | `vocode/bridge-local` | `8021` |
+| `vocode-bridge` | `vocode/bridge-small` | `8021` |
 
 ## Lifecycle
 

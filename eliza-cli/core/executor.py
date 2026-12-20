@@ -410,6 +410,35 @@ class Executor:
             update_hint="Pull latest source and rebuild",
         )
 
+    def _probe_basalt(self, env_values: dict[str, str]) -> BackendRuntime:
+        repo_dir = pathlib.Path(env_values.get("BASALT_DIR", str(pathlib.Path.home() / "src" / "basalt"))).expanduser()
+        engine_bin = pathlib.Path(
+            env_values.get("BASALT_BIN", str(repo_dir / "bin" / "basalt"))
+        ).expanduser()
+
+        if not engine_bin.exists() or not os.access(engine_bin, os.X_OK):
+            return BackendRuntime(
+                name="basalt",
+                installed=False,
+                version="-",
+                status="missing",
+                location=str(repo_dir),
+                update_hint="Install it with ./scripts/setup basalt",
+            )
+
+        version = ""
+        version_file = repo_dir / ".eliza-release-version"
+        if version_file.exists():
+            version = version_file.read_text(encoding="utf-8").strip()
+        return BackendRuntime(
+            name="basalt",
+            installed=True,
+            version=version or "detected",
+            status="installed",
+            location=str(repo_dir),
+            update_hint="Reinstall with ./scripts/setup basalt",
+        )
+
     def probe_backends(self) -> List[BackendRuntime]:
         env_values = self._load_env_values()
         return [
@@ -418,6 +447,7 @@ class Executor:
             self._probe_ds4(env_values),
             self._probe_flash(env_values),
             self._probe_ds4dfm(env_values),
+            self._probe_basalt(env_values),
         ]
 
     def install_backend(
@@ -431,6 +461,7 @@ class Executor:
             "ds4": ["./scripts/setup", "ds4"],
             "flash": ["./scripts/setup", "flash"],
             "ds4dfm": ["./scripts/setup", "ds4dfm"],
+            "basalt": ["./scripts/setup", "basalt"],
         }
         command = command_map.get(backend_name)
         if command is None:
@@ -459,6 +490,7 @@ class Executor:
             "ds4": ["./scripts/installation-suite/uninstall-ds4"],
             "flash": ["./scripts/installation-suite/uninstall-flash"],
             "ds4dfm": ["./scripts/installation-suite/uninstall-ds4dfm"],
+            "basalt": ["./scripts/installation-suite/uninstall-basalt"],
         }
         command = command_map.get(backend_name)
         if command is None:
@@ -476,7 +508,7 @@ class Executor:
 
         if service_name in {"eliza-small", "eliza-medium"}:
             backend = self._profile_backend(profile_id)
-            if backend in {"llamacpp", "vllm", "sglang", "ds4", "flash", "ds4dfm"}:
+            if backend in {"llamacpp", "vllm", "sglang", "ds4", "flash", "ds4dfm", "basalt"}:
                 command = ["./scripts/setup", backend]
                 if backend == "llamacpp":
                     runtime = self._profile_value(profile_id, "LLAMA_RUNTIME")
@@ -521,6 +553,8 @@ class Executor:
                 self._emit_progress(progress_callback, "Ensuring runtime (ds4)")
             elif len(command) >= 2 and command[0:2] == ["./scripts/setup", "ds4dfm"]:
                 self._emit_progress(progress_callback, "Ensuring runtime (ds4dfm)")
+            elif len(command) >= 2 and command[0:2] == ["./scripts/setup", "basalt"]:
+                self._emit_progress(progress_callback, "Ensuring runtime (basalt)")
             elif len(command) >= 2 and command[0:2] == ["./scripts/setup", "flash"]:
                 self._emit_progress(progress_callback, "Ensuring runtime (flash)")
             elif len(command) >= 2 and command[0:2] == ["./scripts/setup", "stt"]:

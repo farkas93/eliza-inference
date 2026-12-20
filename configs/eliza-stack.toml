@@ -27,7 +27,7 @@ enabled = true
 
 [[services]]
 name = "vocode-bridge"
-profile = "vocode/bridge-local"
+profile = "vocode/bridge-small"
 health_url = "http://127.0.0.1:8021/health"
 enabled = true
 

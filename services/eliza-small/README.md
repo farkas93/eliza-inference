@@ -1,6 +1,7 @@
 # eliza-small
 
-Low-latency model endpoint for voice turns, with pluggable llama.cpp and experimental vLLM backends.
+Low-latency model endpoint for voice turns, with pluggable llama.cpp, Basalt
+and experimental vLLM backends.
 
 Default profile: `small/gemma4-e2b-q4-llamacpp-128k`.
 
