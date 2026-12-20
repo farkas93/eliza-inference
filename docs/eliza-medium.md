@@ -316,6 +316,55 @@ memory.
 - `GET /v1/stats` exposes `last_request` (`effective_lane`, `reuse_kind`,
   `speculation_active`) — useful for verifying prefix reuse and MTP are actually active.
 
+## basalt (Blackwell-native) backend
+
+`BACKEND=basalt` runs [Basalt](https://github.com/jesdga95/basalt), a local
+inference engine built for NVIDIA Blackwell — including the DGX Spark's GB10
+(Arm64, sm_121). It serves the OpenAI and Anthropic APIs from single-file
+`.basalt` packs (NVFP4/MXFP4 quantizations with the drafters and vision towers
+embedded) and keeps mixture-of-experts weights that do not fit in VRAM in
+system RAM. It is a native build — no Docker — and a second source of truth
+for these models, independent of the llama.cpp/SGLang runtimes; benchmark
+before switching a service default.
+
+```bash
+./scripts/setup basalt                 # latest prebuilt release + uv sync
+./scripts/setup basalt --check         # installed version vs latest release
+./scripts/setup basalt --source        # build from source (CMake 3.30+/Ninja/GCC 13+)
+```
+
+Requirements: an NVIDIA Blackwell GPU, an R580+ driver and CUDA 13 cuBLAS.
+The prebuilt archives need glibc 2.38 and a GCC 13 libstdc++ (`GLIBCXX_3.4.32`).
+`basalt doctor` (run by the installer and repeated by `basalt serve` at start)
+names each missing piece with its fix.
+
+Current profiles (all `spark-128gb`; packs download under `$MODEL_HOME/basalt`):
+
+| Profile | Pack | Context | KV | Notes |
+| --- | --- | ---: | --- | --- |
+| `medium/qwen4-35b-a3b-basalt-nvfp4-256k` | `Qwen4-35B-A3B-NVFP4.basalt` (32 GiB) | 262,144 | int8 | DFlash 2 drafter default; `BASALT_PLE_IO=ram` locks the n-gram table |
+| `medium/muse-glimmer-1.5-basalt-nvfp4-256k` | `Muse-Glimmer-1.5-30B-NVFP4.basalt` (18 GiB) | 262,144 | int8 | Dense 30B, DFlash 2 drafter (spec 16) |
+| `medium/mistral-5-nano-basalt-mxfp4-256k` | `Mistral-5-Nano-Preview-MXFP4.basalt` (55 GiB) | 262,144 | fp8 | 95B total/~7B active; most experts stay in the RAM tier |
+| `small/gemma-4-26b-a4b-basalt-fp8-128k` | `Gemma-4-26B-A4B-it-NVFP4-F8.basalt` (17 GiB) | 131,072 | fp8 | eliza-small tier; assistant drafter |
+
+```bash
+./scripts/download-models eliza-medium --profile medium/qwen4-35b-a3b-basalt-nvfp4-256k
+./scripts/start eliza-medium --profile medium/qwen4-35b-a3b-basalt-nvfp4-256k
+./scripts/smoke-test eliza-medium --profile medium/qwen4-35b-a3b-basalt-nvfp4-256k
+```
+
+The launcher renders `.runtime/basalt/<service>.json` (a Basalt version-2
+config) from the profile env and stays attached to `basalt serve`, so
+`./scripts/status`, `./scripts/logs` and the crash supervisor behave as with
+other backends. Knobs map through `BASALT_*`: `BASALT_KV`, `BASALT_VISION`
+(`off|dynamic|cpu|<gpu>`), `BASALT_SPEC` (0 disables drafting),
+`BASALT_DRAFTER` (`dmtp|dflash2|mtp`), `BASALT_PLE_IO` (`direct|ram`),
+`BASALT_MAX_RUNNING`, `BASALT_VRAM_RESERVE_MIB`, `BASALT_IDLE_SLEEP`,
+`BASALT_GPU`/`BASALT_GPU_MODE`, and `BASALT_EXTRA_ARGS` (appended to the
+serve command line, which wins over the rendered config). `BASALT_DIR`
+(default `~/src/basalt`) locates the engine; `BASALT_PYTHON` passes `--python`
+to `basalt serve`.
+
 ## Benchmark
 
 ```bash

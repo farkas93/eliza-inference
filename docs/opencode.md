@@ -83,7 +83,7 @@ Per enabled service with a `base_url` in `configs/eliza-stack.toml`:
   2. vLLM: `max_model_len` from `/get_server_info`
   3. sglang: `context_length` from `/get_server_info`
   4. profile `MAX_MODEL_LEN` (vLLM/sglang profiles)
-  5. profile `CTX_SIZE` (llama.cpp/ds4/ds4dfm/flash profiles)
+  5. profile `CTX_SIZE` (llama.cpp/ds4/ds4dfm/flash/basalt profiles)
 - **`limit.output`**: profile `MAX_TOKENS` when set, otherwise omitted.
   opencode then assumes a 32k per-response budget, which is what we want:
   the backends do not cap output length, and the eliza models should be

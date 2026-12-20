@@ -149,6 +149,12 @@ case "$SERVICE" in
           sha256sum --check SHA256SUMS
         )
       fi
+    elif [[ "${BACKEND:-vllm}" == "basalt" ]]; then
+      mkdir -p "$MODEL_DIR"
+      echo "Downloading Basalt pack from $MODEL_REPO into $MODEL_DIR"
+      hf_download "$MODEL_REPO" \
+        --include "$MODEL_FILE" \
+        --local-dir "$MODEL_DIR"
     else
       snapshot_dir="${MODEL_DIR:-$HF_HOME/hub/$MODEL_ID}"
       echo "Downloading/syncing Hugging Face snapshot: $MODEL_ID into $snapshot_dir"
@@ -162,6 +168,12 @@ case "$SERVICE" in
       hf_download "$MODEL_REPO" \
         --include "$MODEL_FILE" \
         --include "${MMPROJ_FILE:-mmproj-BF16.gguf}" \
+        --local-dir "$MODEL_DIR"
+    elif [[ "${BACKEND:-llamacpp}" == "basalt" ]]; then
+      mkdir -p "$MODEL_DIR"
+      echo "Downloading Basalt pack from $MODEL_REPO into $MODEL_DIR"
+      hf_download "$MODEL_REPO" \
+        --include "$MODEL_FILE" \
         --local-dir "$MODEL_DIR"
     else
       snapshot_dir="${MODEL_DIR:-$HF_HOME/hub/$MODEL_ID}"

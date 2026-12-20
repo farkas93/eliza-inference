@@ -20,6 +20,9 @@ case "${BACKEND:-llamacpp}" in
   flash)
     exec "$(dirname "$0")/start-flash.sh"
     ;;
+  basalt)
+    exec "$(dirname "$0")/start-basalt.sh"
+    ;;
   *)
     echo "Unsupported eliza-medium backend: ${BACKEND:-}" >&2
     exit 2

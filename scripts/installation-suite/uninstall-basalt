@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT_DIR/scripts/lib/common.sh"
+load_env
+
+BASALT_DIR="${BASALT_DIR:-$HOME/src/basalt}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dir)
+      BASALT_DIR="${2:?--dir needs a path}"
+      shift 2
+      ;;
+    -h|--help)
+      cat <<USAGE
+Usage: scripts/installation-suite/uninstall-basalt
+
+Removes the Basalt engine install directory (the unpacked release or source
+build, including its .venv). Model packs under \$MODEL_HOME/basalt are
+preserved.
+USAGE
+      exit 0
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ ! -d "$BASALT_DIR" ]]; then
+  echo "[skip] no Basalt install found at $BASALT_DIR"
+  exit 0
+fi
+
+echo "Removing Basalt install: $BASALT_DIR"
+rm -rf "$BASALT_DIR"
+
+cat <<EOF
+
+basalt uninstall complete.
+
+Preserved model packs:
+\$MODEL_HOME/basalt (or your MODEL_HOME)
+
+Reinstall with:
+  ./scripts/setup basalt
+EOF

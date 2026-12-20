@@ -1,0 +1,247 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT_DIR/scripts/lib/common.sh"
+load_env
+
+BASALT_REPO="${BASALT_REPO:-https://github.com/jesdga95/basalt}"
+BASALT_API="${BASALT_API:-https://api.github.com/repos/jesdga95/basalt/releases/latest}"
+BASALT_DIR="${BASALT_DIR:-$HOME/src/basalt}"
+BASALT_VERSION="${BASALT_VERSION:-}"
+INSTALL_MODE="release"
+CHECK_ONLY="false"
+FORCE="false"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dir)
+      BASALT_DIR="${2:?--dir needs a path}"
+      shift 2
+      ;;
+    --version)
+      BASALT_VERSION="${2:?--version needs a tag, e.g. v0.10.0}"
+      shift 2
+      ;;
+    --source)
+      INSTALL_MODE="source"
+      shift
+      ;;
+    --check)
+      CHECK_ONLY="true"
+      shift
+      ;;
+    --force)
+      FORCE="true"
+      shift
+      ;;
+    -h|--help)
+      cat <<USAGE
+Usage: ./scripts/setup basalt [options]
+
+Installs the Basalt inference engine (Blackwell-native, DGX Spark supported).
+Default mode unpacks the latest prebuilt release archive and creates the
+server's Python environment with uv. Basalt requires an NVIDIA Blackwell GPU
+(sm_120/sm_121), an R580+ driver and CUDA 13 cuBLAS; 'basalt doctor' names
+each missing piece.
+
+Options:
+  --dir PATH       Install directory. Default: ~/src/basalt (or \$BASALT_DIR)
+  --version TAG    Release tag to install, e.g. v0.10.0. Default: latest.
+  --source         Clone the repo and build from source instead
+                   (needs CMake 3.30+, Ninja, GCC 13+; 'cmake --workflow
+                   --preset release' builds every model and the .venv).
+  --check          Only report the installed version and upstream drift.
+  --force          Install over a non-empty directory without prompting.
+
+Model packs are downloaded separately:
+  ./scripts/download-models eliza-medium --profile medium/qwen4-35b-a3b-basalt-nvfp4-256k
+USAGE
+      exit 0
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      echo "Run './scripts/setup basalt --help' for usage." >&2
+      exit 2
+      ;;
+  esac
+done
+
+basalt_platform() {
+  case "$(uname -m)" in
+    aarch64 | arm64) printf 'linux-arm64\n' ;;
+    x86_64 | amd64) printf 'linux-x64\n' ;;
+    *)
+      echo "Unsupported architecture for Basalt: $(uname -m)" >&2
+      return 1
+      ;;
+  esac
+}
+
+installed_version() {
+  if [[ -f "$BASALT_DIR/.eliza-release-version" ]]; then
+    local line
+    IFS= read -r line <"$BASALT_DIR/.eliza-release-version"
+    printf '%s\n' "$line"
+  fi
+}
+
+latest_release_version() {
+  curl -fsS "$BASALT_API" |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])'
+}
+
+report_status() {
+  echo "basalt backend status"
+  echo "  install dir: $BASALT_DIR"
+  if [[ -x "$BASALT_DIR/bin/basalt" ]]; then
+    echo "  engine: installed ($(installed_version || echo 'version unknown'))"
+  else
+    echo "  engine: missing (run ./scripts/setup basalt)"
+  fi
+  if latest="$(latest_release_version 2>/dev/null)"; then
+    echo "  latest release: $latest"
+    local current
+    current="$(installed_version || true)"
+    if [[ -n "$current" && "$current" != "$latest" ]]; then
+      echo "  note: installed version differs from the latest release"
+    fi
+  else
+    echo "  latest release: unavailable (GitHub API unreachable)"
+  fi
+}
+
+install_release() {
+  local version="$1"
+  local platform url tmp_dir
+
+  platform="$(basalt_platform)"
+
+  if [[ -x "$BASALT_DIR/bin/basalt" ]]; then
+    local current
+    current="$(installed_version || true)"
+    if [[ "$current" == "$version" && "$FORCE" != "true" ]]; then
+      echo "[skip] basalt $version already installed at $BASALT_DIR (--force to reinstall)"
+      return 0
+    fi
+    if [[ -n "$(ls -A "$BASALT_DIR" 2>/dev/null)" && "$FORCE" != "true" ]]; then
+      echo "$BASALT_DIR is not empty. Move it aside, or pass --force to install over it." >&2
+      return 1
+    fi
+  fi
+
+  require_command curl
+  require_command tar
+
+  url="$BASALT_REPO/releases/download/$version/basalt-$version-$platform.tar.gz"
+  echo "Downloading $url"
+  tmp_dir="$(mktemp -d)"
+  if ! curl -fL --retry 3 -o "$tmp_dir/basalt.tar.gz" "$url"; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+
+  mkdir -p "$BASALT_DIR"
+  tar -xzf "$tmp_dir/basalt.tar.gz" -C "$BASALT_DIR" --strip-components=1
+  rm -rf "$tmp_dir"
+  printf '%s\n' "$version" >"$BASALT_DIR/.eliza-release-version"
+  echo "[ok] unpacked basalt $version into $BASALT_DIR"
+
+  sync_server_env
+}
+
+sync_server_env() {
+  if [[ ! -f "$BASALT_DIR/pyproject.toml" ]]; then
+    echo "[warn] no pyproject.toml in $BASALT_DIR; skipping the uv sync step" >&2
+    return 0
+  fi
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "uv is required for the Basalt server environment. Run ./scripts/setup prerequisites." >&2
+    return 1
+  fi
+  echo "Creating the server environment with uv sync"
+  (cd "$BASALT_DIR" && uv sync)
+  echo "[ok] server environment ready: $BASALT_DIR/.venv"
+}
+
+install_source() {
+  local missing=()
+  local cmd
+
+  for cmd in git cmake ninja; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+      missing+=("$cmd")
+    fi
+  done
+  if ! command -v g++ >/dev/null 2>&1 && ! command -v c++ >/dev/null 2>&1; then
+    missing+=("g++")
+  fi
+
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    echo "Missing Basalt build prerequisites: ${missing[*]}" >&2
+    echo "Install them (CMake 3.30+, Ninja, GCC 13+), then rerun ./scripts/setup basalt --source." >&2
+    return 1
+  fi
+
+  if [[ -d "$BASALT_DIR/.git" ]]; then
+    echo "Updating existing checkout: $BASALT_DIR"
+    git -C "$BASALT_DIR" pull --ff-only
+  else
+    if [[ -d "$BASALT_DIR" && -n "$(ls -A "$BASALT_DIR" 2>/dev/null)" && "$FORCE" != "true" ]]; then
+      echo "$BASALT_DIR is not empty. Move it aside, or pass --force." >&2
+      return 1
+    fi
+    mkdir -p "$BASALT_DIR"
+    git clone "$BASALT_REPO" "$BASALT_DIR"
+  fi
+
+  echo "Building Basalt from source (this compiles every model; it takes a while)"
+  (cd "$BASALT_DIR" && cmake --workflow --preset release)
+  local sha
+  sha="$(git -C "$BASALT_DIR" rev-parse --short HEAD)"
+  printf 'source-%s\n' "$sha" >"$BASALT_DIR/.eliza-release-version"
+  echo "[ok] source build finished: $BASALT_DIR"
+
+  sync_server_env
+}
+
+run_doctor() {
+  if [[ -x "$BASALT_DIR/bin/basalt" ]]; then
+    echo "Running basalt doctor (driver, GPU, cuBLAS, Python packages)"
+    if ! "$BASALT_DIR/bin/basalt" doctor; then
+      echo "[warn] basalt doctor reported problems; 'basalt serve' repeats the same checks at start" >&2
+    fi
+  fi
+}
+
+if [[ "$CHECK_ONLY" == "true" ]]; then
+  report_status
+  exit 0
+fi
+
+if [[ "$INSTALL_MODE" == "source" ]]; then
+  install_source
+else
+  version="$BASALT_VERSION"
+  if [[ -z "$version" ]]; then
+    echo "Resolving the latest Basalt release"
+    version="$(latest_release_version)" || {
+      echo "Could not resolve the latest release tag. Pass --version TAG explicitly." >&2
+      exit 1
+    }
+  fi
+  install_release "$version"
+fi
+
+run_doctor
+
+cat <<EOF
+
+basalt runtime is ready.
+
+Next steps:
+  ./scripts/download-models eliza-medium --profile medium/qwen4-35b-a3b-basalt-nvfp4-256k
+  ./scripts/start eliza-medium --profile medium/qwen4-35b-a3b-basalt-nvfp4-256k
+  ./scripts/smoke-test eliza-medium --profile medium/qwen4-35b-a3b-basalt-nvfp4-256k
+EOF

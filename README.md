@@ -112,6 +112,10 @@ Use path-style profile IDs in commands, for example `small/gemma4-e4b-q4-llamacp
 
 Voice profiles include llama.cpp and vLLM variants so Gemma backends can be compared without changing client code.
 
+Basalt engine profiles (`medium/*-basalt-*`, `small/*-basalt-*`) run single-file
+`.basalt` packs natively on Blackwell (DGX Spark); see
+[docs/eliza-medium.md](docs/eliza-medium.md#basalt-blackwell-native-backend).
+
 ## Common Commands
 
 ```bash

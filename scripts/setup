@@ -16,6 +16,7 @@ Commands:
   ds4 [options]           Build/install ds4 from source
   ds4dfm [options]        Build/install ds4-dfm-rs (Rust-host DwarfStar)
   flash [options]         Clone the Qwen3.8-Flash-DGX recipe and build its vLLM image
+  basalt [options]        Install the Basalt engine (prebuilt release or source)
   stt [options]           Install STT runtime and verify profile
   tts [options]           Install TTS runtime and verify profile
   vllm [options]          Install vLLM runtime and verify GPU stack
@@ -30,6 +31,7 @@ Examples:
   ./scripts/setup sglang
   ./scripts/setup ds4
   ./scripts/setup flash
+  ./scripts/setup basalt
   ./scripts/setup stt --profile stt/faster-whisper-small-cpu
   ./scripts/setup tts --profile tts/piper-lessac
   ./scripts/setup clean-system
@@ -76,6 +78,10 @@ case "$1" in
   flash)
     shift
     exec "$SUITE_DIR/install-flash" "$@"
+    ;;
+  basalt)
+    shift
+    exec "$SUITE_DIR/install-basalt" "$@"
     ;;
   stt)
     shift
