@@ -81,6 +81,7 @@ load_env() {
   LLAMA_MTP_SERVER_BIN="${LLAMA_MTP_SERVER_BIN:-$LLAMA_MTP_DIR/build/bin/llama-server}"
   LLAMA_QWEN4_MTP_DIR="${LLAMA_QWEN4_MTP_DIR:-$HOME/src/llama.cpp-qwen4-mtp}"
   LLAMA_QWEN4_MTP_SERVER_BIN="${LLAMA_QWEN4_MTP_SERVER_BIN:-$LLAMA_QWEN4_MTP_DIR/build/bin/llama-server}"
+  # Experimental preview, temporary: Dory2.0 fork runtime (llamacpp-runtimes.sh).
   LLAMA_DORY_DIR="${LLAMA_DORY_DIR:-$HOME/src/llama.cpp-dory}"
   LLAMA_DORY_SERVER_BIN="${LLAMA_DORY_SERVER_BIN:-$LLAMA_DORY_DIR/build/bin/llama-server}"
   PIPER_BIN="${PIPER_BIN:-$TTS_VENV/bin/piper}"

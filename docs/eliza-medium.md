@@ -21,7 +21,7 @@ Qwen4-35B-A3B UD-IQ4_XS through llama.cpp with 256k context on the Spark
 | `medium/qwen3.8-27b-ud-iq4-xs-24gb-192k` | llama.cpp | `196608` | Desktop 24 GiB dense fallback |
 | `medium/qwen3.8-27b-ud-iq4-xs-24gb-256k-vq4` | llama.cpp | `262144` | Desktop 24 GiB dense, full window, q4_0 V cache |
 | `medium/muse-glimmer-1.5-30b-ud-q4-k-xl-llamacpp-256k` | llama.cpp | `262144` | Desktop 24 GiB: Muse Glimmer 1.5 30B dense vision model (alias `medium/muse-desktop`) |
-| `medium/dory-2.0-4b-bf16-llamacpp-256k` | llama.cpp (Dory fork) | `262144` | Desktop 24 GiB: Dory2.0 4B looped reasoning; needs `./scripts/setup llamacpp --dory` (alias `medium/dory-desktop`) |
+| `medium/dory-2.0-4b-bf16-llamacpp-256k` | llama.cpp (Dory fork) | `262144` | Desktop 24 GiB: Dory2.0 4B looped reasoning; experimental preview on the temporary fork runtime via `./scripts/setup llamacpp --dory` (alias `medium/dory-desktop`) |
 
 Deprecated profiles live in `configs/deprecated/medium/` and are no longer
 resolvable by ID (git history keeps their contents).

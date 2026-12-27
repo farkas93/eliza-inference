@@ -17,6 +17,7 @@ elif [[ "${LLAMA_RUNTIME:-}" == "qwen4-mtp" ]]; then
   MTP_SETUP_OPTION="--qwen4-mtp"
 elif [[ "${LLAMA_RUNTIME:-}" == "dory" ]]; then
   LLAMA_SERVER_BIN="${LLAMA_DORY_SERVER_BIN:-${LLAMA_DORY_DIR:-$HOME/src/llama.cpp-dory}/build/bin/llama-server}"
+  echo "Warning: Dory2.0 is an experimental preview on the temporary pinned llama.cpp fork; mainline support is pending ggml-org/llama.cpp#32765 and #32766" >&2
 fi
 MODEL_PATH="${MODEL_PATH:-${MODEL_DIR:?MODEL_DIR is required}/${MODEL_FILE:?MODEL_FILE is required}}"
 MMPROJ_PATH="${MMPROJ_PATH:-}"

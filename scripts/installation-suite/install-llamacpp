@@ -79,8 +79,9 @@ Options:
   --qwen-mtp Build the pinned Qwen3.8 Unsloth shared-MTP runtime in a separate checkout.
   --qwen4-mtp Build the pinned Qwen4Exp MTP runtime with standalone draft heads.
   --dory     Build the pinned Dory2.0 looped-model runtime (shan18/llama.cpp
-             fork) in a separate checkout; required by the dory profiles until
-             ggml-org/llama.cpp#32765 and #32766 merge into mainline.
+             fork) in a separate checkout. EXPERIMENTAL PREVIEW, temporary:
+             required by the dory profiles until ggml-org/llama.cpp#32765 and
+             #32766 ship in a release; removal plan in docs/desktop-node.md.
   --clean      Remove the build directory before configuring.
   --no-update  Do not git pull an existing clean llama.cpp checkout.
   --dir PATH   Source checkout path. Default: ~/src/llama.cpp
@@ -282,6 +283,7 @@ pin_mtp_source() {
 pin_dory_source() {
   local revision="$1"
   local actual
+  echo "Pinning the temporary Dory2.0 fork runtime (experimental preview): $revision"
   if [[ -n "$(git -C "$LLAMA_CPP_DIR" status --porcelain)" ]]; then
     echo "Dory checkout has local changes; refusing to build an unpinned runtime" >&2
     exit 1
@@ -494,7 +496,7 @@ if [[ "$DORY" == "true" ]]; then
     echo "Built binary does not match the pinned Dory2.0 fork revision: $DORY_REVISION" >&2
     exit 1
   fi
-  echo "Pinned Dory2.0 fork runtime ready: $DORY_REVISION"
+  echo "Pinned Dory2.0 fork runtime ready (experimental preview; temporary until llama.cpp#32765/#32766 ship): $DORY_REVISION"
   exit 0
 fi
 if [[ "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ]]; then

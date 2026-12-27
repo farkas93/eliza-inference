@@ -201,8 +201,9 @@ one-loop size). 262144 context at q8_0/q8_0 leaves the card mostly free.
 Dory is English-only and text-only, and decode throughput drops with loop
 count.
 
-Dory2.0 is not in mainline llama.cpp yet (ggml-org/llama.cpp#32765 and #32766
-are open). Build the pinned fork runtime once per host:
+**Experimental preview — temporary.** Dory2.0 is not in mainline llama.cpp
+(ggml-org/llama.cpp#32765 and #32766 are open) and NVIDIA's official guidance
+is to build from the pinned fork. Build the fork runtime once per host:
 
 ```bash
 ./scripts/setup llamacpp --dory
@@ -213,6 +214,21 @@ are open). Build the pinned fork runtime once per host:
 The dory profiles select the runtime with `LLAMA_RUNTIME="dory"` and resolve
 `LLAMA_DORY_DIR` (default `~/src/llama.cpp-dory`). `small/dory-voice` serves
 the same checkpoint on the small tier with 1 loop and reasoning off.
+
+### Removal plan (once a llama.cpp release ships Dory2.0)
+
+1. Drop `LLAMA_RUNTIME="dory"` from
+   `medium/dory-2.0-4b-bf16-llamacpp-256k` and
+   `small/dory-2.0-4b-bf16-llamacpp-128k` so both serve from the mainline
+   build.
+2. Remove the fork plumbing: the `--dory` option and `pin_dory_source` in
+   `install-llamacpp`, `LLAMA_DORY_*` in `scripts/lib/common.sh` and
+   `scripts/lib/llamacpp-runtimes.sh`, the dory branches and preview warning
+   in both `start-llamacpp.sh` launchers, and the `LLAMA_DORY_DIR` hint in
+   `.env.example`.
+3. Update this section, the profile tables in `docs/eliza-medium.md` and
+   `docs/eliza-small.md`, and the alias comments in `configs/profiles/aliases.sh`.
+4. Delete `~/src/llama.cpp-dory` on each host.
 
 ## Clients
 

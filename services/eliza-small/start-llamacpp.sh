@@ -4,6 +4,7 @@ set -euo pipefail
 LLAMA_SERVER_BIN="${LLAMA_SERVER_BIN:-${LLAMA_CPP_BUILD_DIR:-${LLAMA_CPP_DIR:-$HOME/src/llama.cpp}/build}/bin/llama-server}"
 if [[ "${LLAMA_RUNTIME:-}" == "dory" ]]; then
   LLAMA_SERVER_BIN="${LLAMA_DORY_SERVER_BIN:-${LLAMA_DORY_DIR:-$HOME/src/llama.cpp-dory}/build/bin/llama-server}"
+  echo "Warning: Dory2.0 is an experimental preview on the temporary pinned llama.cpp fork; mainline support is pending ggml-org/llama.cpp#32765 and #32766" >&2
 fi
 MODEL_PATH="${MODEL_PATH:-${MODEL_DIR:?MODEL_DIR is required}/${MODEL_FILE:?MODEL_FILE is required}}"
 MMPROJ_PATH="${MMPROJ_PATH:-}"
