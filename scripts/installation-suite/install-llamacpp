@@ -17,12 +17,14 @@ CLEAN_BUILD="false"
 UPDATE_SOURCE="true"
 QWEN_MTP="false"
 QWEN4_MTP="false"
+DORY="false"
 # The GGUF exporter converts and quantizes on a Slurm worker, so every runtime
 # checkout must provide all four binaries at the path it advertises.
 REQUIRED_BINARIES=(llama-server llama-cli llama-mtmd-cli llama-quantize)
 # Legacy Unsloth shared heads require the pre-upstream MTP implementation.
 MTP_REVISION="$LLAMA_LEGACY_MTP_REVISION"
 QWEN4_MTP_REVISION="$LLAMA_QWEN4_MTP_REVISION"
+DORY_REVISION="$LLAMA_DORY_REVISION"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -37,6 +39,13 @@ while [[ $# -gt 0 ]]; do
       QWEN4_MTP="true"
       LLAMA_CPP_DIR="${LLAMA_QWEN4_MTP_DIR:-$HOME/src/llama.cpp-qwen4-mtp}"
       LLAMA_CPP_REPO="https://github.com/ggml-org/llama.cpp"
+      BUILD_DIR="$LLAMA_CPP_DIR/build"
+      shift
+      ;;
+    --dory)
+      DORY="true"
+      LLAMA_CPP_DIR="${LLAMA_DORY_DIR:-$HOME/src/llama.cpp-dory}"
+      LLAMA_CPP_REPO="${LLAMA_DORY_REPO:-https://github.com/shan18/llama.cpp}"
       BUILD_DIR="$LLAMA_CPP_DIR/build"
       shift
       ;;
@@ -61,7 +70,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<USAGE
-Usage: ./scripts/setup llamacpp [--qwen-mtp|--qwen4-mtp] [--clean] [--no-update] [--dir <path>] [--shared]
+Usage: ./scripts/setup llamacpp [--qwen-mtp|--qwen4-mtp|--dory] [--clean] [--no-update] [--dir <path>] [--shared]
 
 Builds llama.cpp with CUDA and curl support, including the llama-quantize
 converter runtime that Slurm model-export jobs need.
@@ -69,6 +78,9 @@ converter runtime that Slurm model-export jobs need.
 Options:
   --qwen-mtp Build the pinned Qwen3.8 Unsloth shared-MTP runtime in a separate checkout.
   --qwen4-mtp Build the pinned Qwen4Exp MTP runtime with standalone draft heads.
+  --dory     Build the pinned Dory2.0 looped-model runtime (shan18/llama.cpp
+             fork) in a separate checkout; required by the dory profiles until
+             ggml-org/llama.cpp#32765 and #32766 merge into mainline.
   --clean      Remove the build directory before configuring.
   --no-update  Do not git pull an existing clean llama.cpp checkout.
   --dir PATH   Source checkout path. Default: ~/src/llama.cpp
@@ -91,8 +103,18 @@ if [[ "$QWEN_MTP" == "true" && "$QWEN4_MTP" == "true" ]]; then
   exit 2
 fi
 
+if [[ "$DORY" == "true" && ( "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ) ]]; then
+  echo "Select only one pinned runtime: --qwen-mtp, --qwen4-mtp, or --dory" >&2
+  exit 2
+fi
+
 if [[ "$SHARED_CHECKOUT" == "true" && ( "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ) ]]; then
   echo "--shared only applies to the standard export runtime, not to a pinned MTP checkout" >&2
+  exit 2
+fi
+
+if [[ "$SHARED_CHECKOUT" == "true" && "$DORY" == "true" ]]; then
+  echo "--shared only applies to the standard export runtime, not to a pinned Dory checkout" >&2
   exit 2
 fi
 
@@ -257,6 +279,24 @@ pin_mtp_source() {
   fi
 }
 
+pin_dory_source() {
+  local revision="$1"
+  local actual
+  if [[ -n "$(git -C "$LLAMA_CPP_DIR" status --porcelain)" ]]; then
+    echo "Dory checkout has local changes; refusing to build an unpinned runtime" >&2
+    exit 1
+  fi
+  actual="$(git -C "$LLAMA_CPP_DIR" rev-parse HEAD)"
+  if [[ "$actual" != "$revision" ]]; then
+    git -C "$LLAMA_CPP_DIR" fetch "$LLAMA_CPP_REPO" "$revision"
+    git -C "$LLAMA_CPP_DIR" checkout --detach "$revision"
+  fi
+  if ! grep -rqIi 'dory2' "$LLAMA_CPP_DIR/src" 2>/dev/null; then
+    echo "Pinned source lacks the Dory2 architecture" >&2
+    exit 1
+  fi
+}
+
 verify_binaries() {
   local binary
   for binary in "${REQUIRED_BINARIES[@]}"; do
@@ -395,7 +435,7 @@ verify_export_access() {
 }
 
 existing="$(existing_llama_server || true)"
-if [[ "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ]]; then
+if [[ "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" || "$DORY" == "true" ]]; then
   existing=""
   UPDATE_SOURCE="false"
 fi
@@ -411,6 +451,8 @@ if [[ "$QWEN_MTP" == "true" ]]; then
   pin_mtp_source "$MTP_REVISION"
 elif [[ "$QWEN4_MTP" == "true" ]]; then
   pin_mtp_source "$QWEN4_MTP_REVISION"
+elif [[ "$DORY" == "true" ]]; then
+  pin_dory_source "$DORY_REVISION"
 fi
 if [[ "$SHARED_CHECKOUT" == "true" ]]; then
   prepare_shared_checkout
@@ -419,7 +461,7 @@ fi
 missing_binaries="$(missing_required_binaries)"
 head_after="$(git -C "$LLAMA_CPP_DIR" rev-parse HEAD 2>/dev/null || true)"
 if [[ -z "$missing_binaries" && "$CLEAN_BUILD" != "true" && "$head_before" == "$head_after" \
-      && "$QWEN_MTP" != "true" && "$QWEN4_MTP" != "true" ]]; then
+      && "$QWEN_MTP" != "true" && "$QWEN4_MTP" != "true" && "$DORY" != "true" ]]; then
   echo "All required binaries are already present in $BUILD_DIR/bin and the checkout is unchanged."
   if [[ -n "$existing" && "$existing" != "$BUILD_DIR/bin/llama-server" ]]; then
     echo "[warn] llama-server on this host is a different build: $existing"
@@ -446,6 +488,15 @@ fi
 
 configure_and_build
 verify_binaries
+if [[ "$DORY" == "true" ]]; then
+  version_output="$("$BUILD_DIR/bin/llama-server" --version 2>&1)"
+  if [[ "$version_output" != *"${DORY_REVISION:0:7}"* ]]; then
+    echo "Built binary does not match the pinned Dory2.0 fork revision: $DORY_REVISION" >&2
+    exit 1
+  fi
+  echo "Pinned Dory2.0 fork runtime ready: $DORY_REVISION"
+  exit 0
+fi
 if [[ "$QWEN_MTP" == "true" || "$QWEN4_MTP" == "true" ]]; then
   help_output="$("$BUILD_DIR/bin/llama-server" --help 2>&1)"
   if [[ "$help_output" != *draft-mtp* ]]; then

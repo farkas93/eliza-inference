@@ -2,6 +2,9 @@
 set -euo pipefail
 
 LLAMA_SERVER_BIN="${LLAMA_SERVER_BIN:-${LLAMA_CPP_BUILD_DIR:-${LLAMA_CPP_DIR:-$HOME/src/llama.cpp}/build}/bin/llama-server}"
+if [[ "${LLAMA_RUNTIME:-}" == "dory" ]]; then
+  LLAMA_SERVER_BIN="${LLAMA_DORY_SERVER_BIN:-${LLAMA_DORY_DIR:-$HOME/src/llama.cpp-dory}/build/bin/llama-server}"
+fi
 MODEL_PATH="${MODEL_PATH:-${MODEL_DIR:?MODEL_DIR is required}/${MODEL_FILE:?MODEL_FILE is required}}"
 MMPROJ_PATH="${MMPROJ_PATH:-}"
 
@@ -32,6 +35,10 @@ fi
 
 if [[ "${JINJA:-true}" == "true" ]]; then
   cmd+=(--jinja)
+fi
+
+if [[ "${LLAMA_RUNTIME:-}" == "dory" ]]; then
+  cmd+=(--override-kv "dory2.num_loops=int:${DORY_LOOPS:-2},dory2.recurrent_kv_cache_mode=str:${DORY_KV_MODE:-last_loop}")
 fi
 
 if [[ -n "${REASONING:-}" ]]; then

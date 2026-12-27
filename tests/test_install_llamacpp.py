@@ -244,6 +244,24 @@ class InstallLlamaCppTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("pinned MTP checkout", result.stderr)
 
+    def test_shared_is_refused_for_a_pinned_dory_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            root = self.install_root(tmp)
+            env = self.run_env(tmp, self.stub_tools(tmp))
+            result = self.run_installer(root, ["--shared", "--dory"], env)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("pinned Dory checkout", result.stderr)
+
+    def test_dory_is_mutually_exclusive_with_the_mtp_runtimes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = pathlib.Path(directory)
+            root = self.install_root(tmp)
+            env = self.run_env(tmp, self.stub_tools(tmp))
+            result = self.run_installer(root, ["--qwen4-mtp", "--dory"], env)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Select only one pinned runtime", result.stderr)
+
     def test_shared_help_documents_the_group_accessible_layout(self):
         with tempfile.TemporaryDirectory() as directory:
             tmp = pathlib.Path(directory)
