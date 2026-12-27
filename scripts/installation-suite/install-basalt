@@ -125,10 +125,15 @@ install_release() {
       echo "[skip] basalt $version already installed at $BASALT_DIR (--force to reinstall)"
       return 0
     fi
-    if [[ -n "$(ls -A "$BASALT_DIR" 2>/dev/null)" && "$FORCE" != "true" ]]; then
-      echo "$BASALT_DIR is not empty. Move it aside, or pass --force to install over it." >&2
-      return 1
+    # A version change over a working engine is an in-place upgrade; restart
+    # runs this installer on every start, so it must not require --force.
+    if [[ -n "$current" && "$current" != "$version" ]]; then
+      echo "[upgrade] basalt $current -> $version in place at $BASALT_DIR"
     fi
+  elif [[ -n "$(ls -A "$BASALT_DIR" 2>/dev/null)" && "$FORCE" != "true" ]]; then
+    # No engine here: the directory may hold unrelated data, so refuse.
+    echo "$BASALT_DIR is not empty. Move it aside, or pass --force to install over it." >&2
+    return 1
   fi
 
   require_command curl
@@ -226,10 +231,14 @@ else
   version="$BASALT_VERSION"
   if [[ -z "$version" ]]; then
     echo "Resolving the latest Basalt release"
-    version="$(latest_release_version)" || {
+    if ! version="$(latest_release_version)"; then
+      if [[ -x "$BASALT_DIR/bin/basalt" ]]; then
+        echo "[warn] could not resolve the latest release; keeping the installed engine at $BASALT_DIR" >&2
+        exit 0
+      fi
       echo "Could not resolve the latest release tag. Pass --version TAG explicitly." >&2
       exit 1
-    }
+    fi
   fi
   install_release "$version"
 fi
