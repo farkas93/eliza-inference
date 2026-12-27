@@ -24,6 +24,8 @@ from vocode.turn_based.synthesizer.base_synthesizer import BaseSynthesizer
 from vocode.turn_based.transcriber.base_transcriber import BaseTranscriber
 from vocode.turn_based.turn_based_conversation import TurnBasedConversation
 
+from .persistence import PERSISTENCE
+
 app = FastAPI(title="Eliza Vocode Bridge", version="0.2.0")
 
 
@@ -568,8 +570,15 @@ def health() -> dict[str, Any]:
         "tts": _service_status("tts", _tts_base_url(), _tts_model()),
     }
     all_ok = all(dep.get("ok") for dep in dependencies.values())
+    persistence_stats = PERSISTENCE.stats()
     return {
         "status": "ok" if all_ok else "degraded",
+        "session_persistence": {
+            "enabled": persistence_stats["enabled"],
+            "dropped": persistence_stats["dropped"],
+            "errors": persistence_stats["errors"],
+            "sessions_created": persistence_stats["sessions_created"],
+        },
         "service": "vocode-bridge",
         "mode": "vocode-streaming-bridge" if _vad_enabled() else "vocode-turn-based-bridge",
         "engine": "vocode.turn_based.TurnBasedConversation",
@@ -662,6 +671,9 @@ async def _process_audio_turn(websocket: WebSocket, session: BridgeSession) -> N
         session.agent.tools_disabled_reason,
     )
 
+    if transcript_text and session.agent.last_response and not session.agent.last_tool_calls:
+        PERSISTENCE.record_turn(session.session_id, transcript_text, session.agent.last_response)
+
     # Retain multi-turn context
     if transcript_text and session.agent.last_response:
         session.agent.append_turn_to_context(transcript_text, session.agent.last_response)
@@ -745,13 +757,16 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     session.agent.last_response,
                     session.output_device.last_audio_bytes,
                     session.synthesizer.last_mime_type,
-                    session.agent.last_tool_calls,
-                    session.agent.tools_disabled_reason,
-                )
+                session.agent.last_tool_calls,
+                session.agent.tools_disabled_reason,
+            )
 
-                # Retain multi-turn context
-                if user_text and session.agent.last_response:
-                    session.agent.append_turn_to_context(user_text, session.agent.last_response)
+            if user_text and session.agent.last_response and not session.agent.last_tool_calls:
+                PERSISTENCE.record_turn(session.session_id, user_text, session.agent.last_response)
+
+            # Retain multi-turn context
+            if user_text and session.agent.last_response:
+                session.agent.append_turn_to_context(user_text, session.agent.last_response)
 
                 history_turns = len(session.agent.context_history) // 2
                 prompt_chars_est = len(user_text) + sum(len(m.get("content", "")) for m in session.agent.context_history[-20:])
@@ -825,3 +840,5 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         logger.exception("WebSocket session error session_id=%s", session.session_id)
         await websocket.send_json({"type": "error", "message": str(exc)})
         await websocket.close()
+    finally:
+        PERSISTENCE.deactivate(session.session_id)

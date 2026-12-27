@@ -38,7 +38,14 @@ BRIDGE_VAD_MIN_SPEECH_MS=300
 BRIDGE_TOOLS_MODE=auto
 BRIDGE_TOOL_CALL_FALLBACK_TEXT="I need to run a tool before I can answer."
 BRIDGE_LOG_LEVEL=DEBUG
+BRIDGE_SESSION_PERSISTENCE=false
 ```
+
+Session persistence is opt-in (see `docs/vocode-session-persistence.md`).
+With `BRIDGE_SESSION_PERSISTENCE=true`, voice turns are written to Redis in the
+shared nlp session protocol (user transcripts + assistant text only) from
+`SESSION_DB_*` settings, and appear in the chat app when
+`BRIDGE_SESSION_OWNER` matches the chat-app user id.
 
 ## Start
 

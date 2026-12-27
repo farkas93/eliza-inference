@@ -72,15 +72,17 @@ print(f"Using Python {sys.version.split()[0]} environment at: {sys.executable}")
 PY
 
 uv pip install --python "$VOCODE_VENV/bin/python" -U \
+  --extra-index-url https://gitea.chezombor.com/api/packages/zskalo/pypi/simple \
   "fastapi>=0.111.0,<0.112.0" \
   "uvicorn[standard]>=0.30.0,<0.31.0" \
   "websockets>=12.0,<13.0" \
   "pydub>=0.25.1" \
-  "vocode>=0.1.114a2"
+  "vocode>=0.1.114a2" \
+  "nlp-data-ops>=0.6.0,<0.7.0"
 
 "$VOCODE_VENV/bin/python" - <<'PY'
 import importlib.metadata as md
-for package in ("fastapi", "uvicorn", "websockets", "pydub", "vocode"):
+for package in ("fastapi", "uvicorn", "websockets", "pydub", "vocode", "nlp-data-ops"):
     try:
         print(f"{package}={md.version(package)}")
     except md.PackageNotFoundError:
