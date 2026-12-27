@@ -172,6 +172,64 @@ loading and image requests. `medium/qwen4-desktop-128k` is the service
 default. If a load fails with a CUDA OOM, stop the service, raise
 `N_CPU_MOE` by 2, then retry.
 
+## Muse Glimmer 1.5 and Dory2.0 (llama.cpp)
+
+Two non-Qwen options for the 24 GiB card, both plain llama.cpp GGUFs.
+
+`medium/muse-desktop` runs Muse Glimmer 1.5 30B as UD-Q4_K_XL (14.6 GiB) with
+the Q4_K_M projector (1.6 GiB; the BF16 projector costs 3.6 GiB instead). The
+model is a dense hybrid: 39 window layers keep fixed 2048-token rings (~78 MiB
+total), so only the 13 global layers scale with context:
+
+| cache type | per token | 131 072 tokens | 262 144 tokens |
+| --- | --- | --- | --- |
+| f16 | 13 KiB | 1.6 GiB | 3.2 GiB |
+| q8_0 | ~6.9 KiB | 0.85 GiB | 1.7 GiB |
+
+The profile pins q8_0/q8_0 at 262144. With weights, projector, rings, runtime
+buffers and display accounted for (~20.5 GiB), roughly 3 GiB of headroom
+remains; ~512k context at q8_0 is the practical ceiling and 1M does not fit
+next to the weights on 24 GiB. Native context is 131072 — if the runtime
+rejects the extended window, drop `CTX_SIZE` to `131072`. Vision needs a
+recent mainline build with the Muse Glimmer 1.5 projector (llama.cpp PR
+#35153 or newer); older builds fail with `unknown projector type`.
+
+`medium/dory-desktop` runs NVIDIA Dory2.0 4B BF16 (7.7 GiB), a looped hybrid
+GDP model: the recurrent block keeps constant-size state and loops K times per
+request (`DORY_LOOPS`, 1–4; `last_loop` KV caching holds the footprint at the
+one-loop size). 262144 context at q8_0/q8_0 leaves the card mostly free.
+Dory is English-only and text-only, and decode throughput drops with loop
+count.
+
+**Experimental preview — temporary.** Dory2.0 is not in mainline llama.cpp
+(ggml-org/llama.cpp#32765 and #32766 are open) and NVIDIA's official guidance
+is to build from the pinned fork. Build the fork runtime once per host:
+
+```bash
+./scripts/setup llamacpp --dory
+./scripts/download-models eliza-medium --profile medium/dory-desktop
+./scripts/restart eliza-medium --profile medium/dory-desktop
+```
+
+The dory profiles select the runtime with `LLAMA_RUNTIME="dory"` and resolve
+`LLAMA_DORY_DIR` (default `~/src/llama.cpp-dory`). `small/dory-voice` serves
+the same checkpoint on the small tier with 1 loop and reasoning off.
+
+### Removal plan (once a llama.cpp release ships Dory2.0)
+
+1. Drop `LLAMA_RUNTIME="dory"` from
+   `medium/dory-2.0-4b-bf16-llamacpp-256k` and
+   `small/dory-2.0-4b-bf16-llamacpp-128k` so both serve from the mainline
+   build.
+2. Remove the fork plumbing: the `--dory` option and `pin_dory_source` in
+   `install-llamacpp`, `LLAMA_DORY_*` in `scripts/lib/common.sh` and
+   `scripts/lib/llamacpp-runtimes.sh`, the dory branches and preview warning
+   in both `start-llamacpp.sh` launchers, and the `LLAMA_DORY_DIR` hint in
+   `.env.example`.
+3. Update this section, the profile tables in `docs/eliza-medium.md` and
+   `docs/eliza-small.md`, and the alias comments in `configs/profiles/aliases.sh`.
+4. Delete `~/src/llama.cpp-dory` on each host.
+
 ## Clients
 
 Services bind to `0.0.0.0`; reach the node at `http://<desktop-address>:8001/v1`

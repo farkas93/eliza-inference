@@ -29,7 +29,15 @@ Port: 8002
 | `small/gemma3-4b-q4-llamacpp-8k` | llama.cpp | Gemma 3 4B QAT | Smaller fallback profile |
 | `small/qwen3.5-2b-ud-q4-k-xl-llamacpp-128k` | llama.cpp | Qwen3.5 2B | Fast Qwen3.5 option (aliases: `small/qwen3.5-2b`) |
 | `small/qwen3.5-4b-ud-q4-k-xl-llamacpp-128k` | llama.cpp | Qwen3.5 4B | Stronger Qwen3.5 option (aliases: `small/qwen3.5-4b`) |
+| `small/dory-2.0-4b-bf16-llamacpp-128k` | llama.cpp (Dory fork) | Dory2.0 4B | Experimental preview: looped reasoning model, 1 loop, reasoning off (aliases: `small/dory-2.0-4b`, `small/dory-voice`) |
 | `small/gemma-4-26b-a4b-basalt-fp8-128k` | Basalt | Gemma 4 26B A4B | Basalt engine profile (Spark only; aliases: `small/gemma-4-26b-basalt`) |
+
+**Experimental preview — temporary:** Dory2.0 is not in mainline llama.cpp
+(ggml-org/llama.cpp#32765 and #32766 are open); the profile serves from the
+pinned fork runtime built with `./scripts/setup llamacpp --dory` on the host
+running eliza-small. Once llama.cpp supports Dory2.0 natively, the fork
+plumbing is removed per the plan in `docs/desktop-node.md`. The model is
+English-only and text-only.
 
 Qwen3.5 small models are hybrid-attention (Gated DeltaNet + Gated Attention) with a
 vision projector and native 262K context; the chat template keeps thinking off

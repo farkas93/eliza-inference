@@ -134,6 +134,30 @@ class LlamaCppLaunchFlagTest(unittest.TestCase):
         args = self.launch("services/eliza-small/start-llamacpp.sh")
         self.assertEqual(args[args.index("--n-gpu-layers") + 1], "999")
 
+    def test_dory_runtime_passes_loop_and_kv_cache_overrides(self) -> None:
+        args = self.launch(
+            "services/eliza-medium/start-llamacpp.sh",
+            LLAMA_RUNTIME="dory",
+            LLAMA_DORY_SERVER_BIN=str(self.server),
+            DORY_LOOPS="3",
+            DORY_KV_MODE="per_loop",
+        )
+        self.assertEqual(
+            args[args.index("--override-kv") + 1],
+            "dory2.num_loops=int:3,dory2.recurrent_kv_cache_mode=str:per_loop",
+        )
+
+    def test_dory_runtime_defaults_on_the_small_launcher(self) -> None:
+        args = self.launch(
+            "services/eliza-small/start-llamacpp.sh",
+            LLAMA_RUNTIME="dory",
+            LLAMA_DORY_SERVER_BIN=str(self.server),
+        )
+        self.assertEqual(
+            args[args.index("--override-kv") + 1],
+            "dory2.num_loops=int:2,dory2.recurrent_kv_cache_mode=str:last_loop",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

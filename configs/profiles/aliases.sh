@@ -19,6 +19,9 @@ case "$profile" in
   medium/qwen4-35b-a3b-llamacpp-spark-256k|medium/eliza-medium-qwen4-35b-a3b-llamacpp-spark-256k|medium/qwen4-spark|medium/eliza-medium-qwen4-spark) profile="medium/qwen4-35b-a3b-ud-iq4-xs-128gb-256k" ;;
   medium/qwen4-basalt|medium/eliza-medium-qwen4-basalt) profile="medium/qwen4-35b-a3b-basalt-nvfp4-256k" ;;
   medium/muse-glimmer-basalt|medium/muse-glimmer-1.5-basalt|medium/eliza-medium-muse-glimmer-basalt) profile="medium/muse-glimmer-1.5-basalt-nvfp4-256k" ;;
+  medium/muse-glimmer-1.5-ud-q4-k-xl|medium/muse-desktop|medium/eliza-medium-muse-desktop) profile="medium/muse-glimmer-1.5-30b-ud-q4-k-xl-llamacpp-256k" ;;
+  # Experimental preview, temporary: Dory2.0 fork runtime (docs/desktop-node.md).
+  medium/dory-2.0-4b|medium/dory-desktop|medium/eliza-medium-dory-desktop) profile="medium/dory-2.0-4b-bf16-llamacpp-256k" ;;
   medium/mistral-5-nano-basalt|medium/mistral5-basalt|medium/eliza-medium-mistral-5-nano-basalt) profile="medium/mistral-5-nano-basalt-mxfp4-256k" ;;
   small/gemma-4-26b-basalt|small/gemma4-26b-basalt|small/eliza-small-gemma-4-26b-basalt) profile="small/gemma-4-26b-a4b-basalt-fp8-128k" ;;
   small/gemma4-e2b-fast|small/eliza-small-gemma4-e2b-fast) profile="small/gemma4-e2b-q4-llamacpp-8k" ;;
@@ -29,5 +32,7 @@ case "$profile" in
   small/gemma3-4b-stable|small/eliza-small-gemma3-4b-stable) profile="small/gemma3-4b-q4-llamacpp-8k" ;;
   small/qwen3.5-2b|small/eliza-small-qwen3.5-2b) profile="small/qwen3.5-2b-ud-q4-k-xl-llamacpp-128k" ;;
   small/qwen3.5-4b|small/eliza-small-qwen3.5-4b) profile="small/qwen3.5-4b-ud-q4-k-xl-llamacpp-128k" ;;
+  # Experimental preview, temporary: Dory2.0 fork runtime (docs/desktop-node.md).
+  small/dory-2.0-4b|small/dory-voice|small/eliza-small-dory-2.0-4b) profile="small/dory-2.0-4b-bf16-llamacpp-128k" ;;
   vocode/bridge-local) profile="vocode/bridge-small" ;;
 esac
